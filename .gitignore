@@ -27,3 +27,6 @@ pnpm-debug.log*
 # caches
 .cache/
 .turbo/
+
+# 本地发布凭证，永不入库
+.npmrc
