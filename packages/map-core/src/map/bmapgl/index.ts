@@ -1,0 +1,21 @@
+import Map from './Map'
+import Size from './Size'
+import LngLat from './LngLat'
+import Marker from './Marker'
+import Offset from './Offset'
+import Pixel from './Pixel'
+import Bounds from './Bounds'
+import InfoWindow from './InfoWindow'
+import SearchService from './SearchService'
+
+export default {
+  Map,
+  Size,
+  LngLat,
+  Marker,
+  Offset,
+  Pixel,
+  Bounds,
+  InfoWindow,
+  SearchService
+}

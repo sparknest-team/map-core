@@ -1,0 +1,29 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build outputs
+dist/
+es/
+lib/
+coverage/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# env & secrets（密钥永不入库）
+.env
+.env.*
+*.local
+
+# editor & os
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# caches
+.cache/
+.turbo/

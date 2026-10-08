@@ -1,0 +1,56 @@
+{
+  "name": "@nexivo/map-core",
+  "version": "0.1.0-beta.1",
+  "description": "Vendor-neutral map SDK core: unified adapters for AMap, QQ Map, Google Maps and Baidu MapGL. Zero secrets, zero runtime dependencies — keys and endpoints are injected by consumers.",
+  "keywords": [
+    "map",
+    "amap",
+    "qqmap",
+    "google-maps",
+    "bmapgl",
+    "geocoder",
+    "adapter"
+  ],
+  "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/loca-spirit/nexivo-sdk.git",
+    "directory": "packages/map-core"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "require": "./dist/index.cjs"
+    },
+    "./style": "./dist/index.css"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsup && pnpm build:css",
+    "build:css": "sass --no-source-map src/style/index.scss dist/index.css",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "devDependencies": {
+    "happy-dom": "^15.11.7",
+    "sass": "^1.80.0",
+    "tsup": "^8.3.5",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

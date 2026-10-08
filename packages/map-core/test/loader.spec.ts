@@ -1,0 +1,87 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
+import { loadVendorSdk } from '../src/loader/load-vendor-sdk'
+import { clearVendorNamespaces, hasVendorNamespace } from '../src/map/vendor-ns'
+import { MapConfigError, MapLoadError, MapLoadTimeoutError } from '../src/errors'
+
+const g = () => globalThis as unknown as Record<string, any>
+
+describe('loadVendorSdk', () => {
+  beforeEach(() => {
+    clearVendorNamespaces()
+    document.querySelectorAll('script').forEach((s) => s.remove())
+  })
+  afterEach(() => {
+    delete g().qq
+    delete g().AMap
+    vi.useRealTimers()
+  })
+
+  it('rejects without a key', async () => {
+    await expect(loadVendorSdk('qqmap', '')).rejects.toBeInstanceOf(MapConfigError)
+  })
+
+  it('injects exactly one script tag for concurrent loads of the same vendor', async () => {
+    // SDK 永不就绪，但 script 标签只应注入一次
+    const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
+    const never2 = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
+    await Promise.allSettled([never, never2])
+    const scripts = document.querySelectorAll('script#nexivo-map-sdk-qqmap')
+    expect(scripts).toHaveLength(1)
+  })
+
+  it('builds the public qqmap SDK url with the provided key', async () => {
+    const never = loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 30 })
+    await expect(never).rejects.toBeInstanceOf(MapLoadError)
+    const script = document.querySelector('script#nexivo-map-sdk-qqmap') as HTMLScriptElement
+    expect(script.src).toContain('https://map.qq.com/api/js?v=2.exp')
+    expect(script.src).toContain('key=MY-KEY')
+  })
+
+  it('resolves once the vendor global is ready and registers the namespace', async () => {
+    g().qq = { maps: { Map: class {} } }
+    const ns = await loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 1000 })
+    expect(ns).toBe(g().qq.maps)
+    expect(hasVendorNamespace('qqmap')).toBe(true)
+    // 已注册后再次调用直接复用，不再注入 script
+    const again = await loadVendorSdk('qqmap', 'MY-KEY')
+    expect(again).toBe(ns)
+    expect(document.querySelectorAll('script#nexivo-map-sdk-qqmap')).toHaveLength(0)
+  })
+
+  it('rejects with MapLoadTimeoutError when the SDK never becomes ready', async () => {
+    // 用 stub document 隔离 happy-dom 的同步 script error，验证纯超时路径
+    const fakeScript = {
+      type: '',
+      src: '',
+      id: '',
+      addEventListener: () => {},
+    }
+    const fakeDocument = {
+      getElementById: () => null,
+      createElement: () => fakeScript,
+      body: { appendChild: () => {} },
+    }
+    vi.stubGlobal('document', fakeDocument)
+    try {
+      const promise = loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 60, pollIntervalMs: 20 })
+      await expect(promise).rejects.toBeInstanceOf(MapLoadTimeoutError)
+      expect(hasVendorNamespace('qqmap')).toBe(false)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('amap: writes _AMapSecurityConfig before injecting the script', async () => {
+    const never = loadVendorSdk('amap', 'MY-KEY', {
+      securityJsCode: 'SEC',
+      timeoutMs: 30,
+    })
+    await expect(never).rejects.toBeInstanceOf(MapLoadError)
+    expect((window as any)._AMapSecurityConfig?.securityJsCode).toBe('SEC')
+    const script = document.querySelector('script#nexivo-map-sdk-amap') as HTMLScriptElement
+    expect(script.src).toContain('https://webapi.amap.com/maps?v=2.0')
+    expect(script.src).toContain('key=MY-KEY')
+    expect(script.src).toContain('plugin=AMap.Geocoder')
+  })
+})
