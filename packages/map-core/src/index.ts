@@ -26,6 +26,13 @@ export { loadVendorSdk } from './loader/load-vendor-sdk'
 export type { LoadVendorSdkOptions } from './loader/load-vendor-sdk'
 export { DEFAULT_AMAP_PLUGINS, VENDOR_META } from './loader/vendors'
 export type { VendorMeta } from './loader/vendors'
+// SDK 状态机（P1：可观测性）
+export { getSdkState, onSdkStatusChange, resetSdkState } from './loader/sdk-state'
+export type { SdkStatus, SdkState } from './loader/sdk-state'
+
+// 事件协议（P1：on→Subscription / once→Promise）
+export { MapEventBridge, createEventBridge } from './events/bridge'
+export type { EventSubscription, EventBridgeListener } from './events/bridge'
 
 // request
 export type { RequestAdapter, RequestOptions, JsonpOptions } from './request/adapter'

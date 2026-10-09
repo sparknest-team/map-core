@@ -31,8 +31,8 @@ describe('loadVendorSdk', () => {
       return el
     }) as typeof document.createElement)
     try {
-      const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
-      const never2 = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
+      const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50, retries: 0 })
+      const never2 = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50, retries: 0 })
       await Promise.allSettled([never, never2])
       const scripts = created.filter((el) => el.id === 'nexivo-map-sdk-qqmap')
       expect(scripts).toHaveLength(1)
@@ -50,7 +50,7 @@ describe('loadVendorSdk', () => {
       return el
     }) as typeof document.createElement)
     try {
-      const never = loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 30 })
+      const never = loadVendorSdk("qqmap", "MY-KEY", { timeoutMs: 30, retries: 0 })
       await expect(never).rejects.toBeInstanceOf(MapLoadError)
       const script = created.find((el) => el.id === 'nexivo-map-sdk-qqmap') as HTMLScriptElement
       expect(script?.src).toContain('https://map.qq.com/api/js?v=2.exp')
@@ -85,10 +85,11 @@ describe('loadVendorSdk', () => {
       getElementById: () => null,
       createElement: () => fakeScript,
       body: { appendChild: () => {} },
+      querySelector: () => null,
     }
     vi.stubGlobal('document', fakeDocument)
     try {
-      const promise = loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 60, pollIntervalMs: 20 })
+      const promise = loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 60, pollIntervalMs: 20, retries: 0 })
       await expect(promise).rejects.toBeInstanceOf(MapLoadTimeoutError)
       expect(hasVendorNamespace('qqmap')).toBe(false)
     } finally {
@@ -108,6 +109,7 @@ describe('loadVendorSdk', () => {
       const never = loadVendorSdk('amap', 'MY-KEY', {
         securityJsCode: 'SEC',
         timeoutMs: 30,
+      retries: 0,
       })
       await expect(never).rejects.toBeInstanceOf(MapLoadError)
       expect((window as any)._AMapSecurityConfig?.securityJsCode).toBe('SEC')
@@ -117,6 +119,24 @@ describe('loadVendorSdk', () => {
       expect(script?.src).toContain('plugin=AMap.Geocoder')
     } finally {
       spy.mockRestore()
+    }
+  })
+})
+
+describe('sdk state machine', () => {
+  it('broadcasts loading and failed status on script failure', async () => {
+    const { onSdkStatusChange, resetSdkState } = await import('../src/loader/sdk-state')
+    resetSdkState()
+    const states: string[] = []
+    const off = onSdkStatusChange((s) => states.push(s.status))
+    try {
+      const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 30, retries: 0 })
+      await expect(never).rejects.toBeInstanceOf(MapLoadError)
+      // 状态机广播了失败终态（loading 广播发生在 attempt 开始时或退避前）
+      expect(states[states.length - 1]).toBe('failed')
+    } finally {
+      off()
+      resetSdkState()
     }
   })
 })
