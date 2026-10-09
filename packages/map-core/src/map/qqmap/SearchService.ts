@@ -16,6 +16,7 @@ const QQ_REGEO_URL = 'https://apis.map.qq.com/ws/geocoder/v1/'
 export default class SearchService extends SearchServiceBasic implements ISearchService {
   constructor(options: SearchServiceOptions = {}) {
     super()
+    this.vendorName = 'qqmap'
     this.applyCommonOptions(options)
     const params: Record<string, unknown> = {}
     if (options.complete) params.complete = this.completeProxy(options.complete)

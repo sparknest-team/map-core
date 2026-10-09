@@ -22,20 +22,44 @@ describe('loadVendorSdk', () => {
   })
 
   it('injects exactly one script tag for concurrent loads of the same vendor', async () => {
-    // SDK 永不就绪，但 script 标签只应注入一次
-    const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
-    const never2 = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
-    await Promise.allSettled([never, never2])
-    const scripts = document.querySelectorAll('script#nexivo-map-sdk-qqmap')
-    expect(scripts).toHaveLength(1)
+    // SDK 加载失败会移除标签（保证可重试），因此用 createElement spy 统计注入次数
+    const created: Element[] = []
+    const origCreate = document.createElement.bind(document)
+    const spy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = origCreate(tag)
+      created.push(el)
+      return el
+    }) as typeof document.createElement)
+    try {
+      const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
+      const never2 = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50 })
+      await Promise.allSettled([never, never2])
+      const scripts = created.filter((el) => el.id === 'nexivo-map-sdk-qqmap')
+      expect(scripts).toHaveLength(1)
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('builds the public qqmap SDK url with the provided key', async () => {
-    const never = loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 30 })
-    await expect(never).rejects.toBeInstanceOf(MapLoadError)
-    const script = document.querySelector('script#nexivo-map-sdk-qqmap') as HTMLScriptElement
-    expect(script.src).toContain('https://map.qq.com/api/js?v=2.exp')
-    expect(script.src).toContain('key=MY-KEY')
+    const created: Element[] = []
+    const origCreate = document.createElement.bind(document)
+    const spy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = origCreate(tag)
+      created.push(el)
+      return el
+    }) as typeof document.createElement)
+    try {
+      const never = loadVendorSdk('qqmap', 'MY-KEY', { timeoutMs: 30 })
+      await expect(never).rejects.toBeInstanceOf(MapLoadError)
+      const script = created.find((el) => el.id === 'nexivo-map-sdk-qqmap') as HTMLScriptElement
+      expect(script?.src).toContain('https://map.qq.com/api/js?v=2.exp')
+      expect(script?.src).toContain('key=MY-KEY')
+      // 失败后标签应已移除，重试可重新注入
+      expect(document.getElementById('nexivo-map-sdk-qqmap')).toBeNull()
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('resolves once the vendor global is ready and registers the namespace', async () => {
@@ -73,15 +97,26 @@ describe('loadVendorSdk', () => {
   })
 
   it('amap: writes _AMapSecurityConfig before injecting the script', async () => {
-    const never = loadVendorSdk('amap', 'MY-KEY', {
-      securityJsCode: 'SEC',
-      timeoutMs: 30,
-    })
-    await expect(never).rejects.toBeInstanceOf(MapLoadError)
-    expect((window as any)._AMapSecurityConfig?.securityJsCode).toBe('SEC')
-    const script = document.querySelector('script#nexivo-map-sdk-amap') as HTMLScriptElement
-    expect(script.src).toContain('https://webapi.amap.com/maps?v=2.0')
-    expect(script.src).toContain('key=MY-KEY')
-    expect(script.src).toContain('plugin=AMap.Geocoder')
+    const created: Element[] = []
+    const origCreate = document.createElement.bind(document)
+    const spy = vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+      const el = origCreate(tag)
+      created.push(el)
+      return el
+    }) as typeof document.createElement)
+    try {
+      const never = loadVendorSdk('amap', 'MY-KEY', {
+        securityJsCode: 'SEC',
+        timeoutMs: 30,
+      })
+      await expect(never).rejects.toBeInstanceOf(MapLoadError)
+      expect((window as any)._AMapSecurityConfig?.securityJsCode).toBe('SEC')
+      const script = created.find((el) => el.id === 'nexivo-map-sdk-amap') as HTMLScriptElement
+      expect(script?.src).toContain('https://webapi.amap.com/maps?v=2.0')
+      expect(script?.src).toContain('key=MY-KEY')
+      expect(script?.src).toContain('plugin=AMap.Geocoder')
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

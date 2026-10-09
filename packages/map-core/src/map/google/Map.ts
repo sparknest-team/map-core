@@ -81,7 +81,9 @@ export default class Map extends Basic implements IMap {
       params.zoomControl = adapter.zoomEnable
     }
     this.self = new (getVendorNamespace('google').Map)(container, params)
-    this.center = this.getCenter()
+    // google SDK（v=weekly）异步初始化：首帧渲染前 getCenter() 返回 undefined，
+    // 因此初始中心缓存调用方传入值，getCenter() 未就绪时回退缓存
+    this.center = adapter.center as LngLat
   }
 
   public setMapCache(cache: Marker | Polyline) {
@@ -187,7 +189,13 @@ export default class Map extends Basic implements IMap {
 
   public getCenter() {
     const lngLatLocal = this.self.getCenter()
-    return new LngLat(lngLatLocal.lng(), lngLatLocal.lat())
+    // SDK 未完成首次渲染时 getCenter() 为 undefined，回退到缓存中心
+    if (!lngLatLocal || typeof lngLatLocal.lng !== 'function') {
+      return this.center
+    }
+    const result = new LngLat(lngLatLocal.lng(), lngLatLocal.lat())
+    this.center = result
+    return result
   }
 
   public getContainer(): HTMLElement {

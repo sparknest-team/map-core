@@ -3,7 +3,7 @@
  * - 关键词建议：AMap.AutoComplete（随 SDK 插件加载）；
  * - 逆地理三级策略中，厂商直连走高德 REST regeo（output=json，Web 服务 key）。
  */
-import { MapConfigError } from '../../errors'
+import { MapConfigError, MapError } from '../../errors'
 import type { IGeocoder, ISearchService } from '../interface/ISearchService'
 import type { SearchServiceOptions } from '../base/SearchServiceBasic'
 import SearchServiceBasic from '../base/SearchServiceBasic'
@@ -19,12 +19,19 @@ export default class SearchService extends SearchServiceBasic implements ISearch
 
   constructor(options: SearchServiceOptions = {}) {
     super()
+    this.vendorName = 'amap'
     this.applyCommonOptions(options)
+    const AutoComplete = getVendorNamespace('amap').AutoComplete
+    if (!AutoComplete) {
+      throw new MapError(
+        '[map-core] amap AutoComplete plugin is not loaded; ensure "AutoComplete" is included in config.plugins',
+      )
+    }
     const params: Record<string, unknown> = {}
     if (options.location) params.city = options.location
     if (typeof options.autoExtend === 'boolean') params.citylimit = !options.autoExtend
     if (options.complete) this.vendorComplete = this.completeProxy(options.complete)
-    this.self = new (getVendorNamespace('amap').AutoComplete)(params)
+    this.self = new AutoComplete(params)
   }
 
   public completeProxy = (

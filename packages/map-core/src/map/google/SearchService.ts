@@ -19,6 +19,7 @@ export default class SearchService extends SearchServiceBasic implements ISearch
 
   constructor(options: SearchServiceOptions = {}) {
     super()
+    this.vendorName = 'google'
     this.applyCommonOptions(options)
     const params: Record<string, unknown> = {}
     if (options.error) params.error = this.errorProxy(options.error)

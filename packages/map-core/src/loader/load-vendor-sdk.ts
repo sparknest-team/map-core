@@ -85,6 +85,8 @@ async function doLoadVendorSdk(
     script.id = scriptId
     script.addEventListener('error', () => {
       scriptError = true
+      // 移除失败标签，保证下次重试能重新注入（否则残留标签会让重试死等超时）
+      script.remove()
     })
     document.body.appendChild(script)
   }

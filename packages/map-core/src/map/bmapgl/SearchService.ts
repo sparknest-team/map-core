@@ -18,6 +18,7 @@ export default class SearchService extends SearchServiceBasic implements ISearch
 
   constructor(options: SearchServiceOptions = {}) {
     super()
+    this.vendorName = 'bmapgl'
     this.applyCommonOptions(options)
     if (!options.map) {
       throw new Error('[map-core] bmapgl SearchService requires `map` in options (BMapGL.LocalSearch)')

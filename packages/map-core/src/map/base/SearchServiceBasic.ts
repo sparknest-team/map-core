@@ -76,6 +76,8 @@ interface GeocoderWaiter {
 
 export default abstract class SearchServiceBasic extends Basic {
   protected keyword = ''
+  /** 厂商名，用于错误信息（子类构造器中赋值） */
+  protected vendorName = 'unknown'
   protected request?: RequestAdapter
   protected geocoderOptions: GeocoderOptions = {}
   protected geocoderDebounceMs = 200
@@ -83,12 +85,27 @@ export default abstract class SearchServiceBasic extends Basic {
   protected searchTimer?: ReturnType<typeof setTimeout>
   private geocoderTimer?: ReturnType<typeof setTimeout>
   private geocoderWaiters: GeocoderWaiter[] = []
+  private disposed = false
 
   protected applyCommonOptions(options: SearchServiceOptions): void {
     if (options.request) this.request = options.request
     if (options.geocoder) this.geocoderOptions = options.geocoder
     if (typeof options.geocoderDebounceMs === 'number') this.geocoderDebounceMs = options.geocoderDebounceMs
     if (typeof options.searchDebounceMs === 'number') this.searchDebounceMs = options.searchDebounceMs
+  }
+
+  /** 释放内部定时器；释放后 geocoder/search 调用会直接 reject。 */
+  public destroy(): void {
+    this.disposed = true
+    if (this.searchTimer) clearTimeout(this.searchTimer)
+    if (this.geocoderTimer) clearTimeout(this.geocoderTimer)
+    this.searchTimer = undefined
+    this.geocoderTimer = undefined
+    const waiters = this.geocoderWaiters
+    this.geocoderWaiters = []
+    waiters.forEach((w) =>
+      w.reject(new MapConfigError('SearchService has been destroyed')),
+    )
   }
 
   /** 厂商直连逆地理钩子；不支持的厂商（google）不实现即视为不可用。 */
@@ -99,6 +116,9 @@ export default abstract class SearchServiceBasic extends Basic {
   ): Promise<Partial<IGeocoder>>
 
   public geocoder(lng: number, lat: number): Promise<IGeocoder> {
+    if (this.disposed) {
+      return Promise.reject(new MapConfigError('SearchService has been destroyed'))
+    }
     const opts = this.geocoderOptions
     if (opts.handler) {
       return this.normalizeGeocoderResult(Promise.resolve(opts.handler(lng, lat)), lng, lat)
@@ -106,7 +126,14 @@ export default abstract class SearchServiceBasic extends Basic {
     if (opts.endpoint) {
       return this.debouncedGeocoder(() => this.runEndpointGeocoder(lng, lat))
     }
-    if (opts.vendorDirect?.key && this.runVendorDirectGeocoder) {
+    if (opts.vendorDirect?.key) {
+      if (!this.runVendorDirectGeocoder) {
+        return Promise.reject(
+          new MapConfigError(
+            `vendor "${this.vendorName}" does not support vendor-direct geocoder; use geocoder.handler or geocoder.endpoint instead`,
+          ),
+        )
+      }
       return this.debouncedGeocoder(() =>
         this.normalizeGeocoderResult(
           this.runVendorDirectGeocoder!(lng, lat, opts.vendorDirect!),
@@ -185,10 +212,11 @@ export default abstract class SearchServiceBasic extends Basic {
 
   /** 关键词搜索防抖触发器，子类 search() 复用。 */
   protected scheduleSearch(run: () => void): void {
+    if (this.disposed) return
     if (this.searchTimer) clearTimeout(this.searchTimer)
     this.searchTimer = setTimeout(() => {
       this.searchTimer = undefined
-      run()
+      if (!this.disposed) run()
     }, this.searchDebounceMs)
   }
 }
