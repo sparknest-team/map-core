@@ -7,5 +7,7 @@ export interface IPolygonAdapter {
   strokeWeight?: number
   strokeOpacity?: number
   strokeStyle?: 'dash' | 'solid' | string
+  fillColor?: string
+  fillOpacity?: number
   map?: IMap
 }

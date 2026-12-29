@@ -57,10 +57,8 @@ export default class Polyline extends Basic implements IPolyline {
 
   public getPath(): ILngLat[] {
     const lngLatsTemp: ILngLat[] = []
-    this.self.getPath().forEach((lngLat: any) => {
-      const lng = typeof lngLat.getLng === 'function' ? lngLat.getLng() : lngLat.lng()
-      const lat = typeof lngLat.getLat === 'function' ? lngLat.getLat() : lngLat.lat()
-      lngLatsTemp.push(new LngLat(lng, lat))
+    this.self.getPath().forEach((pt: any) => {
+      lngLatsTemp.push(LngLat.fromNative(pt))
     })
     return lngLatsTemp
   }

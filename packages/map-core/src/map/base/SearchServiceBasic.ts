@@ -1,72 +1,59 @@
 /**
- * SearchService 基类：统一关键词搜索防抖与逆地理解析（geocoder）三级策略。
+ * SearchService 基类：统一关键词搜索防抖与逆地理解析（geocoder）双层策略。
  *
- * geocoder 优先级（全部显式配置才启用，无隐式回退）：
- *   1. geocoder.handler      —— 业务完全接管（推荐：对接自有地理编码服务）
- *   2. geocoder.endpoint     —— 业务网关代理端点（需注入 RequestAdapter）
- *   3. geocoder.vendorDirect —— 厂商 WebService 直连（需厂商 Web 服务 key；
- *                               amap 走 REST GET，qqmap 要求 RequestAdapter.jsonp，
- *                               bmapgl 走 SDK 自带 Geocoder，google 不支持直连）
- * 三者皆未配置时抛 MapConfigError。
+ * geocoder 优先级：
+ *   1. geocoder.handler —— 业务自定义函数接管（用于对接自有地理编码网关、跨国高精度服务或 WebService 代理，透传 AbortSignal）
+ *   2. geocoder.sdk     —— 默认开启（`sdk !== false`），直接调用当前已加载厂商 JSAPI 自带的客户端 `Geocoder`
+ *                          （无需额外 WebService Key；若显式设 `sdk: false` 且未提供 `handler`，抛 `MapConfigError`）
  *
  * 所有层级返回的经纬度一律使用调用方原始值，避免厂商坐标系转换带来的偏差。
  */
-import type { RequestAdapter } from '../../request/adapter'
 import { MapConfigError } from '../../errors'
-import type { IGeocoder } from '../interface/ISearchService'
+import type { VendorId } from '../../types'
+import type { CoordinateSystem } from './location'
+import type { GeocoderRequestOptions, IGeocoder } from '../interface/ISearchService'
 import type { IMap } from '../interface/IMap'
 import type { PoiInfo } from './PoiInfo'
-import type { SuggestInfo } from './SuggestInfo'
 import type { SearchResult } from './SearchResult'
 import Basic from './Basic'
+import type { AdcodeResolver } from './adcode-resolver'
+import { resolveMissingAdcodeIfConfigured, runSdkGeocoder } from './sdk-geocoder'
+
+export interface GeocoderCallContext {
+  signal: AbortSignal
+}
+
+export type GeocoderHandler = (
+  lng: number,
+  lat: number,
+  context: GeocoderCallContext,
+) => Promise<Partial<IGeocoder>> | Partial<IGeocoder>
 
 export interface GeocoderOptions {
-  /** 一级：业务完全接管逆地理解析 */
-  handler?: (lng: number, lat: number) => Promise<Partial<IGeocoder>> | Partial<IGeocoder>
-  /** 二级：业务网关代理端点（URL 前缀/域名由业务决定，包内不提供默认值） */
-  endpoint?: string
-  /** endpoint 附加 query 参数（如鉴权参数） */
-  endpointParams?: Record<string, unknown>
-  /** endpoint 响应映射；默认兼容 `{ data: {...} }` 包装与平铺两种形状 */
-  responseMapper?: (body: any) => Partial<IGeocoder>
-  /** 三级：厂商 WebService 直连 */
-  vendorDirect?: {
-    /** 厂商 Web 服务 key（与 JSAPI key 通常不同） */
-    key: string
-    /** 覆盖直连 URL（默认为厂商官方公开端点） */
-    url?: string
-  }
+  /** 一级（生产首选）：业务完全接管逆地理解析（推荐对接企业自有服务端 GIS 网关，确保 adcode 等全字段实时权威） */
+  handler?: GeocoderHandler
+  /** 二级：是否启用厂商 JSAPI 内置客户端 Geocoder 兜底，默认 true */
+  sdk?: boolean
+  /** 可选：当内置 JSAPI（如 qqmap V2 / bmapgl）未返回 6 位 adcode 时，由外部注入的行政区划解析器补齐 */
+  adcodeResolver?: AdcodeResolver
 }
 
 export interface SearchServiceOptions {
   /** 搜索完成回调（status: 'success' | 'error'） */
-  complete?: (result: SearchResult<PoiInfo | SuggestInfo>, status: string) => void
+  complete?: (result: SearchResult<PoiInfo>, status: string) => void
   error?: (result: unknown, status: string) => void
   /** 城市限定（amap/qqmap/bmapgl） */
   location?: string
   autoExtend?: boolean
   /** google（PlacesService 详情）与 bmapgl（LocalSearch）需要 */
   map?: IMap
-  request?: RequestAdapter
-  geocoder?: GeocoderOptions
-  /** 逆地理防抖（ms），默认 200；仅 endpoint/vendorDirect 层生效 */
+  geocoder?: GeocoderOptions | GeocoderHandler
+  /** 逆地理防抖（ms），默认 200；仅内置 JSAPI 层生效（设为 0 则不防抖） */
   geocoderDebounceMs?: number
   /** 关键词搜索防抖（ms），默认 200 */
   searchDebounceMs?: number
-}
-
-/** endpoint 响应的默认映射：兼容 axios 风格 `{ data }` 包装与直接返回 body 两种形状。 */
-export const DEFAULT_GEOCODER_RESPONSE_MAPPER = (body: any): Partial<IGeocoder> => {
-  const d = body?.data ?? body
-  return {
-    address: d?.address,
-    name: d?.poi ?? d?.name,
-    adcode: d?.area_code ?? d?.adcode,
-    countryCode: d?.country_code ?? d?.countryCode,
-    country: d?.country,
-    province: d?.province,
-    city: d?.city,
-  }
+  /** 对外交互坐标系（内部由 context 自动透传，默认跟随厂商默认坐标系） */
+  coordinateType?: CoordinateSystem
 }
 
 interface GeocoderWaiter {
@@ -76,22 +63,32 @@ interface GeocoderWaiter {
 
 export default abstract class SearchServiceBasic extends Basic {
   protected keyword = ''
-  /** 厂商名，用于错误信息（子类构造器中赋值） */
-  protected vendorName = 'unknown'
-  protected request?: RequestAdapter
+  /** 厂商名（子类构造器中赋值） */
+  protected vendorName: VendorId = 'amap'
   protected geocoderOptions: GeocoderOptions = {}
   protected geocoderDebounceMs = 200
   protected searchDebounceMs = 200
+  protected coordinateType?: CoordinateSystem
   protected searchTimer?: ReturnType<typeof setTimeout>
   private geocoderTimer?: ReturnType<typeof setTimeout>
   private geocoderWaiters: GeocoderWaiter[] = []
   private disposed = false
 
   protected applyCommonOptions(options: SearchServiceOptions): void {
-    if (options.request) this.request = options.request
-    if (options.geocoder) this.geocoderOptions = options.geocoder
-    if (typeof options.geocoderDebounceMs === 'number') this.geocoderDebounceMs = options.geocoderDebounceMs
-    if (typeof options.searchDebounceMs === 'number') this.searchDebounceMs = options.searchDebounceMs
+    if (typeof options.geocoder === 'function') {
+      this.geocoderOptions = { handler: options.geocoder }
+    } else if (options.geocoder) {
+      this.geocoderOptions = options.geocoder
+    }
+    if (typeof options.geocoderDebounceMs === 'number') {
+      this.geocoderDebounceMs = options.geocoderDebounceMs
+    }
+    if (typeof options.searchDebounceMs === 'number') {
+      this.searchDebounceMs = options.searchDebounceMs
+    }
+    if (options.coordinateType) {
+      this.coordinateType = options.coordinateType
+    }
   }
 
   /** 释放内部定时器；释放后 geocoder/search 调用会直接 reject。 */
@@ -108,50 +105,54 @@ export default abstract class SearchServiceBasic extends Basic {
     )
   }
 
-  /** 厂商直连逆地理钩子；不支持的厂商（google）不实现即视为不可用。 */
-  protected runVendorDirectGeocoder?(
+  public geocoder(
     lng: number,
     lat: number,
-    config: NonNullable<GeocoderOptions['vendorDirect']>,
-  ): Promise<Partial<IGeocoder>>
-
-  public geocoder(lng: number, lat: number): Promise<IGeocoder> {
+    callOptions?: GeocoderRequestOptions,
+  ): Promise<IGeocoder> {
     if (this.disposed) {
       return Promise.reject(new MapConfigError('SearchService has been destroyed'))
     }
+    const signal = callOptions?.signal
+    if (signal?.aborted) {
+      const err =
+        typeof DOMException !== 'undefined'
+          ? new DOMException('Geocoder request was aborted', 'AbortError')
+          : new Error('[map-core] geocoder request was aborted')
+      return Promise.reject(err)
+    }
+
     const opts = this.geocoderOptions
     if (opts.handler) {
-      return this.normalizeGeocoderResult(Promise.resolve(opts.handler(lng, lat)), lng, lat)
-    }
-    if (opts.endpoint) {
-      return this.debouncedGeocoder(() => this.runEndpointGeocoder(lng, lat))
-    }
-    if (opts.vendorDirect?.key) {
-      if (!this.runVendorDirectGeocoder) {
-        return Promise.reject(
-          new MapConfigError(
-            `vendor "${this.vendorName}" does not support vendor-direct geocoder; use geocoder.handler or geocoder.endpoint instead`,
-          ),
-        )
-      }
-      return this.debouncedGeocoder(() =>
-        this.normalizeGeocoderResult(
-          this.runVendorDirectGeocoder!(lng, lat, opts.vendorDirect!),
-          lng,
-          lat,
-        ),
+      const effectiveSignal = signal ?? new AbortController().signal
+      return Promise.resolve(opts.handler(lng, lat, { signal: effectiveSignal })).then((res) =>
+        resolveMissingAdcodeIfConfigured(res, lng, lat, this.vendorName, opts.adcodeResolver),
       )
     }
+
+    if (opts.sdk !== false) {
+      const exec = () =>
+        runSdkGeocoder(this.vendorName, lng, lat, {
+          signal,
+          coordinateType: this.coordinateType,
+          adcodeResolver: opts.adcodeResolver,
+        })
+      if (this.geocoderDebounceMs <= 0 || signal) {
+        return exec()
+      }
+      return this.debouncedGeocoder(exec)
+    }
+
     return Promise.reject(
       new MapConfigError(
-        'geocoder is not configured: provide one of geocoder.handler / geocoder.endpoint / geocoder.vendorDirect',
+        'geocoder is disabled (`geocoder.sdk: false`) and no `geocoder.handler` was provided',
       ),
     )
   }
 
   /**
-   * 防抖执行：200ms 内的多次调用合并为最后一次执行，
-   * 且所有调用方都会拿到同一结果（修复原实现中间调用 Promise 悬挂的问题）。
+   * 防抖执行：默认 200ms 内的多次连续调用合并为最后一次执行，
+   * 且所有调用方都会拿到同一结果。
    */
   private debouncedGeocoder(run: () => Promise<IGeocoder>): Promise<IGeocoder> {
     if (this.geocoderTimer) clearTimeout(this.geocoderTimer)
@@ -170,44 +171,6 @@ export default abstract class SearchServiceBasic extends Basic {
       }
     }, this.geocoderDebounceMs)
     return promise
-  }
-
-  protected async runEndpointGeocoder(lng: number, lat: number): Promise<IGeocoder> {
-    const opts = this.geocoderOptions
-    if (!this.request) {
-      throw new MapConfigError(
-        'SearchService requires a RequestAdapter (`request`) when geocoder.endpoint is used',
-      )
-    }
-    const mapper = opts.responseMapper ?? DEFAULT_GEOCODER_RESPONSE_MAPPER
-    const body = await this.request.get<unknown>(opts.endpoint!, {
-      params: {
-        location: `${lat},${lng}`,
-        output: 'json',
-        ...opts.endpointParams,
-      },
-    })
-    return this.normalizeGeocoderResult(Promise.resolve(mapper(body)), lng, lat)
-  }
-
-  /** 归一化结果：字段补默认值，经纬度以调用方原始值为准。 */
-  protected async normalizeGeocoderResult(
-    input: Promise<Partial<IGeocoder>> | Partial<IGeocoder>,
-    lng: number,
-    lat: number,
-  ): Promise<IGeocoder> {
-    const data = await input
-    return {
-      address: data?.address ?? '',
-      name: data?.name ?? '',
-      adcode: data?.adcode ?? '',
-      country: data?.country ?? '',
-      countryCode: data?.countryCode,
-      province: data?.province ?? '',
-      city: data?.city ?? '',
-      latitude: lat,
-      longitude: lng,
-    }
   }
 
   /** 取消未决的防抖搜索定时器（如关键词被清空时防止旧请求回写）。 */

@@ -12,13 +12,13 @@ export interface EventSubscription {
   unsubscribe(): void
 }
 
-export type EventBridgeListener = (...args: any[]) => void
+export type EventBridgeListener<T = any> = (payload: T, ...rest: any[]) => void
 
 const DESTROYED_MESSAGE = '[map-core] event bridge has been destroyed'
 
 export class MapEventBridge {
   /** event → (listener → wrapped)，保证同事件去重且跨事件独立解绑 */
-  private readonly bindings = new Map<string, Map<EventBridgeListener, EventBridgeListener>>()
+  private readonly bindings = new Map<string, Map<EventBridgeListener<any>, EventBridgeListener<any>>>()
   private readonly pendingOnces = new Set<(reason: Error) => void>()
   private destroyed = false
 
@@ -29,7 +29,7 @@ export class MapEventBridge {
     },
   ) {}
 
-  subscribe(event: string, listener: EventBridgeListener): EventSubscription {
+  subscribe<T = any>(event: string, listener: EventBridgeListener<T>): EventSubscription {
     this.assertAlive()
     let eventMap = this.bindings.get(event)
     if (!eventMap) {
@@ -38,8 +38,8 @@ export class MapEventBridge {
     }
     // 注册去重：同一 (event, listener) 已订阅则复用（重复 unsubscribe 幂等）
     if (!eventMap.has(listener)) {
-      const wrapped: EventBridgeListener = (...args) => {
-        if (!this.destroyed) listener(...args)
+      const wrapped: EventBridgeListener = (payload, ...args) => {
+        if (!this.destroyed) listener(payload, ...args)
       }
       eventMap.set(listener, wrapped)
       this.target.on(event, wrapped, null)
@@ -48,7 +48,7 @@ export class MapEventBridge {
   }
 
   /** once(event)：事件触发时 resolve；桥销毁或超时则 reject。 */
-  once(event: string, timeoutMs?: number): Promise<any> {
+  once<T = any>(event: string, timeoutMs?: number): Promise<T> {
     this.assertAlive()
     return new Promise((resolve, reject) => {
       let settled = false
@@ -86,13 +86,13 @@ export class MapEventBridge {
     if (this.destroyed) return
     this.destroyed = true
     // 快照后解绑（防止监听器内增删导致的遍历问题，MapLibre 语义）
-    for (const [event, eventMap] of [...this.bindings.entries()]) {
-      for (const listener of [...eventMap.keys()]) {
+    for (const [event, eventMap] of Array.from(this.bindings.entries())) {
+      for (const listener of Array.from(eventMap.keys())) {
         this.unsubscribe(event, listener)
       }
     }
     const reason = new Error(DESTROYED_MESSAGE)
-    for (const reject of [...this.pendingOnces]) reject(reason)
+    for (const reject of Array.from(this.pendingOnces)) reject(reason)
     this.pendingOnces.clear()
   }
 

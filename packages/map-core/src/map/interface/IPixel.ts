@@ -7,5 +7,5 @@ export interface IPixel extends IBase {
 
   equals(pixel: IPixel): boolean
 
-  toString(): void
+  toString(): string
 }

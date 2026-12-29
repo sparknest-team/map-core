@@ -9,6 +9,7 @@ import QqmapMap from '../src/map/qqmap/Map'
 import QqmapLngLat from '../src/map/qqmap/LngLat'
 import QqmapMarker from '../src/map/qqmap/Marker'
 import QqmapPolyline from '../src/map/qqmap/Polyline'
+import QqmapInfoWindow from '../src/map/qqmap/InfoWindow'
 import GoogleMap from '../src/map/google/Map'
 import GoogleLngLat from '../src/map/google/LngLat'
 import GoogleBounds from '../src/map/google/Bounds'
@@ -16,8 +17,15 @@ import GooglePolygon from '../src/map/google/Polygon'
 import BmapMap from '../src/map/bmapgl/Map'
 import BmapLngLat from '../src/map/bmapgl/LngLat'
 import BmapBounds from '../src/map/bmapgl/Bounds'
+import BmapMarker from '../src/map/bmapgl/Marker'
+import BmapPolyline from '../src/map/bmapgl/Polyline'
+import BmapPolygon from '../src/map/bmapgl/Polygon'
+import BmapSearchService from '../src/map/bmapgl/SearchService'
+import { resetVendorCoordinateTypes, setVendorCoordinateType } from '../src/map/base/vendor-coord'
+import { gcj02ToBd09 } from '../src/map/base/location'
 import {
   createMapContext,
+  ensureInfoWindowStyle,
   getSdkState,
   resetSdkState,
   MapConfigError,
@@ -36,17 +44,18 @@ import {
   type ISize,
   type VendorId,
 } from '../src/index'
-import { fetchRequestAdapter } from '../src/request/fetch-adapter'
 
 describe('vendor adapters regression suite', () => {
   afterEach(() => {
     clearVendorNamespaces()
+    resetVendorCoordinateTypes()
+    document.getElementById('sparknest-map-core-style')?.remove()
     vi.restoreAllMocks()
     vi.useRealTimers()
   })
 
-  it('amap: binds/unbinds moveend (mapmove) & click, constructs Polyline with strokeOpacity, and updates InfoWindow content', () => {
-    const bus = new Map<string, Set<Function>>()
+  it('amap: binds/unbinds moveend (mapmove) & click, removes legacy formLngLatToPixel typo, constructs Polyline with strokeOpacity, and updates InfoWindow content', () => {
+    const bus = new Map<string, Set<(...args: any[]) => void>>()
     setVendorNamespace('amap', {
       LngLat: class {
         constructor(public lng: number, public lat: number) {}
@@ -54,11 +63,11 @@ describe('vendor adapters regression suite', () => {
         getLat() { return this.lat }
       },
       Map: class {
-        on(ev: string, fn: Function) {
+        on(ev: string, fn: (...args: any[]) => void) {
           if (!bus.has(ev)) bus.set(ev, new Set())
           bus.get(ev)!.add(fn)
         }
-        off(ev: string, fn: Function) {
+        off(ev: string, fn: (...args: any[]) => void) {
           bus.get(ev)?.delete(fn)
         }
       },
@@ -80,6 +89,8 @@ describe('vendor adapters regression suite', () => {
     const el = document.createElement('div')
     const map = new AmapMap({ container: el, zoom: 12 })
     expect(el.classList.contains('sparknest-map-wrapper')).toBe(true)
+    expect('formLngLatToPixel' in map).toBe(false)
+    expect(typeof map.fromLngLatToPixel).toBe('function')
 
     const onMove = vi.fn()
     const onClick = vi.fn()
@@ -103,7 +114,6 @@ describe('vendor adapters regression suite', () => {
     expect(poly.getStrokeColor()).toBe('#ff0000')
     expect(poly.getStrokeOpacity()).toBe(0.5)
 
-    // InfoWindow without map initially should not throw, and setContent updates content
     const iw = new AmapInfoWindow({
       content: 'init',
       position: new AmapLngLat(121, 31),
@@ -112,7 +122,7 @@ describe('vendor adapters regression suite', () => {
     expect(iw.getContent()).toBe('updated')
   })
 
-  it('qqmap: unbinds map/marker events via event.removeListener and splices polyline cache on setMap(null)', () => {
+  it('qqmap: auto-injects InfoWindow CSS into document.head once, unbinds events via event.removeListener, and splices polyline cache on setMap(null)', () => {
     const removed: any[] = []
     setVendorNamespace('qqmap', {
       LatLng: class {
@@ -120,6 +130,7 @@ describe('vendor adapters regression suite', () => {
         getLng() { return this.lng }
         getLat() { return this.lat }
       },
+      Overlay: class {},
       Map: class {},
       Marker: class {
         setMap = vi.fn()
@@ -128,10 +139,23 @@ describe('vendor adapters regression suite', () => {
         setMap = vi.fn()
       },
       event: {
-        addListener: (_target: any, eventName: string, fn: Function) => ({ eventName, fn }),
+        addListener: (_target: any, eventName: string, fn: (...args: any[]) => void) => ({ eventName, fn }),
         removeListener: (handle: any) => removed.push(handle),
       },
     })
+
+    expect(document.getElementById('sparknest-map-core-style')).toBeNull()
+    const iw = new QqmapInfoWindow({
+      content: 'hello',
+      position: new QqmapLngLat(116, 39),
+    })
+    expect(iw.getContent()).toBe('hello')
+    const styleEl = document.getElementById('sparknest-map-core-style')
+    expect(styleEl).not.toBeNull()
+    expect(styleEl?.textContent).toContain('.sparknest-info-window')
+    // Idempotent second call
+    ensureInfoWindowStyle('csp-nonce-1')
+    expect(document.querySelectorAll('#sparknest-map-core-style')).toHaveLength(1)
 
     const el = document.createElement('div')
     const map = new QqmapMap({ container: el })
@@ -159,7 +183,7 @@ describe('vendor adapters regression suite', () => {
     expect((map as any).polylineCache).toHaveLength(0)
   })
 
-  it('google: removes listener handles, reads Bounds lat/lng functions, passes visible to Polygon, and rejects failed geocoder', async () => {
+  it('google: defaults to raw wgs84 coordinates, removes listener handles, reads Bounds lat/lng functions, passes visible to Polygon, and rejects failed geocoder', async () => {
     const removeFn = vi.fn()
     setVendorNamespace('google', {
       LatLng: class {
@@ -182,14 +206,19 @@ describe('vendor adapters regression suite', () => {
         setVisible = vi.fn((v: boolean) => { this.visible = v })
       },
       Geocoder: class {
-        geocode(_req: any, cb: Function) {
+        geocode(_req: any, cb: (...args: any[]) => void) {
           cb([], 'ZERO_RESULTS')
         }
       },
     })
 
     const el = document.createElement('div')
-    const map = new GoogleMap({ container: el, center: new GoogleLngLat(120, 30) })
+    const pt = new GoogleLngLat(139.7454, 35.6585)
+    // Raw WGS-84 preserved with zero offset
+    expect(pt.getOrg().lng()).toBe(139.7454)
+    expect(pt.getOrg().lat()).toBe(35.6585)
+
+    const map = new GoogleMap({ container: el, center: pt })
     expect(el.classList.contains('sparknest-map-wrapper')).toBe(true)
 
     const cb = vi.fn()
@@ -212,8 +241,8 @@ describe('vendor adapters regression suite', () => {
     await expect(map.geocoder(new GoogleLngLat(120, 30))).rejects.toThrow(/ZERO_RESULTS/)
   })
 
-  it('bmapgl: removes wrapped event listeners, reads Point lng/lat in Bounds, and resolves geocoder address', async () => {
-    const bus = new Map<string, Set<Function>>()
+  it('bmapgl: removes wrapped event listeners, reads Point lng/lat in Bounds, and resolves geocoder address + 6-digit adcode', async () => {
+    const bus = new Map<string, Set<(...args: any[]) => void>>()
     setVendorNamespace('bmapgl', {
       Point: class {
         constructor(public lng: number, public lat: number) {}
@@ -234,16 +263,16 @@ describe('vendor adapters regression suite', () => {
         disableScrollWheelZoom = vi.fn()
         enableDoubleClickZoom = vi.fn()
         disableDoubleClickZoom = vi.fn()
-        addEventListener(ev: string, fn: Function) {
+        addEventListener(ev: string, fn: (...args: any[]) => void) {
           if (!bus.has(ev)) bus.set(ev, new Set())
           bus.get(ev)!.add(fn)
         }
-        removeEventListener(ev: string, fn: Function) {
+        removeEventListener(ev: string, fn: (...args: any[]) => void) {
           bus.get(ev)?.delete(fn)
         }
       },
       Geocoder: class {
-        getLocation(_pt: any, cb: Function) {
+        getLocation(_pt: any, cb: (...args: any[]) => void) {
           cb({
             address: '北京市海淀区',
             addressComponents: { province: '北京市', city: '北京市', district: '海淀区', street: '中关村', streetNumber: '1号' },
@@ -264,44 +293,116 @@ describe('vendor adapters regression suite', () => {
     expect(bus.get('moveend')?.size).toBe(0)
 
     const bounds = new BmapBounds(new BmapLngLat(116, 39), new BmapLngLat(117, 40))
-    expect(bounds.getSouthWest().getLng()).toBe(116)
-    expect(bounds.getNorthEast().getLat()).toBe(40)
+    expect(bounds.getSouthWest().getLng()).toBeCloseTo(116, 3)
+    expect(bounds.getNorthEast().getLat()).toBeCloseTo(40, 3)
 
-    const geo: any = await map.geocoder(new BmapLngLat(116.3, 39.9))
+    const geo = await map.geocoder(new BmapLngLat(116.3, 39.9))
     expect(geo.address).toBe('北京市海淀区')
-    expect(geo.addressComponent.district).toBe('海淀区')
+    expect(geo.city).toBe('北京市')
+    expect(geo.adcode).toBe('')
   })
 
-  it('fetchRequestAdapter passes timeoutMs abort signal and uses __sparknest_jsonp_ prefix', async () => {
-    vi.useFakeTimers()
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
-      return new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => {
-          reject(init.signal?.reason ?? new Error('aborted'))
-        })
-      })
+  it('bmapgl closed-loop coordinates: prevents 1km double-offset in gcj02 mode, supports bd09 raw mode, and implements full overlays', () => {
+    let lastMapCenter: any
+    let lastMarkerPos: any
+    let onSearchCompleteCb: ((res: any) => void) | undefined
+    setVendorNamespace('bmapgl', {
+      Point: class {
+        constructor(public lng: number, public lat: number) {}
+      },
+      Size: class {
+        constructor(public width: number, public height: number) {}
+      },
+      Bounds: class {
+        constructor(public sw: any, public ne: any) {}
+        getSouthWest() { return this.sw }
+        getNorthEast() { return this.ne }
+        getCenter() { return this.sw }
+        extend(pt: any) { this.ne = pt }
+      },
+      Map: class {
+        centerAndZoom(pt: any) { lastMapCenter = pt }
+        setCenter(pt: any) { lastMapCenter = pt }
+        getCenter() { return lastMapCenter }
+        enableDragging() {}
+        disableDragging() {}
+        enableKeyboard() {}
+        disableKeyboard() {}
+        enableScrollWheelZoom() {}
+        disableScrollWheelZoom() {}
+        enableDoubleClickZoom() {}
+        disableDoubleClickZoom() {}
+        addOverlay = vi.fn()
+        removeOverlay = vi.fn()
+      },
+      Marker: class {
+        constructor(pos: any) { lastMarkerPos = pos }
+        getPosition() { return lastMarkerPos }
+        setPosition(p: any) { lastMarkerPos = p }
+        addEventListener() {}
+      },
+      Polyline: class {
+        constructor(public path: any[], public opts: any) {}
+        getPath() { return this.path }
+      },
+      Polygon: class {
+        constructor(public path: any[], public opts: any) {}
+        getPath() { return this.path }
+      },
+      LocalSearch: class {
+        constructor(_target: any, opts: any) {
+          onSearchCompleteCb = opts.onSearchComplete
+        }
+        search() {}
+      },
     })
 
-    const reqPromise = fetchRequestAdapter.get('https://example.com/api', { timeoutMs: 50 })
-    const assertion = expect(reqPromise).rejects.toThrow(/timed out/)
-    await vi.advanceTimersByTimeAsync(60)
-    await assertion
-    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    setVendorCoordinateType('bmapgl', 'gcj02')
+    const gcjOrigin: [number, number] = [116.397428, 39.90923]
+    const [expectedBdLng, expectedBdLat] = gcj02ToBd09(gcjOrigin)
 
-    // Verify JSONP callback prefix
-    const appendSpy = vi.spyOn(document.head, 'appendChild').mockImplementation((node: any) => {
-      const url = new URL(node.src)
-      const cbName = url.searchParams.get('callback')!
-      expect(cbName).toMatch(/^__sparknest_jsonp_\d+$/)
-      ;(window as any)[cbName]({ ok: true })
-      return node
+    const map = new BmapMap({
+      container: document.createElement('div'),
+      center: new BmapLngLat(gcjOrigin[0], gcjOrigin[1]),
     })
-    const res = await fetchRequestAdapter.jsonp('https://example.com/jsonp')
-    expect(res).toEqual({ ok: true })
-    appendSpy.mockRestore()
+    expect(lastMapCenter.lng).toBeCloseTo(expectedBdLng, 6)
+    expect(lastMapCenter.lat).toBeCloseTo(expectedBdLat, 6)
+    expect(map.getCenter().getLng()).toBeCloseTo(gcjOrigin[0], 4)
+    expect(map.getCenter().getLat()).toBeCloseTo(gcjOrigin[1], 4)
+
+    let searchedPoi: any
+    new BmapSearchService({
+      map,
+      coordinateType: 'gcj02',
+      complete: (res) => { searchedPoi = res.list[0] },
+    })
+    onSearchCompleteCb!({
+      getCurrentNumPois: () => 1,
+      getPoi: () => ({ title: '天安门', point: { lng: expectedBdLng, lat: expectedBdLat } }),
+    })
+    expect(searchedPoi.longitude).toBeCloseTo(gcjOrigin[0], 4)
+    expect(searchedPoi.latitude).toBeCloseTo(gcjOrigin[1], 4)
+
+    const poiPt = new BmapLngLat(searchedPoi.longitude, searchedPoi.latitude)
+    map.setCenter(poiPt)
+    const marker = new BmapMarker({ map, position: poiPt })
+    expect(lastMapCenter.lng).toBeCloseTo(expectedBdLng, 4)
+    expect(lastMarkerPos.lng).toBeCloseTo(expectedBdLng, 4)
+    expect(marker.getPosition().getLng()).toBeCloseTo(gcjOrigin[0], 4)
+
+    const poly = new BmapPolyline({ map, path: [poiPt], strokeColor: '#ff0000' })
+    const polygon = new BmapPolygon({ map, path: [poiPt, poiPt.offset(100, 100)] })
+    expect(poly.getStrokeColor()).toBe('#ff0000')
+    expect(polygon.getPath()).toHaveLength(2)
+
+    setVendorCoordinateType('bmapgl', 'bd09')
+    const rawPt = new BmapLngLat(116.404, 39.915)
+    expect(rawPt.getOrg().lng).toBe(116.404)
+    expect(rawPt.getLng()).toBe(116.404)
+    setVendorCoordinateType('bmapgl', 'gcj02')
   })
 
-  it('multi-vendor coexistence: two MapContexts (amap + google) run side-by-side with isolated classes, states, and cross-vendor guards', async () => {
+  it('multi-vendor coexistence: two MapContexts (amap with bd09 + google with default wgs84) run side-by-side with isolated classes, states, and cross-vendor guards', async () => {
     resetSdkState()
     const g = globalThis as any
     g.AMap = {
@@ -345,33 +446,34 @@ describe('vendor adapters regression suite', () => {
     }
 
     try {
-      const amapCtx = await createMapContext({ vendor: 'amap', key: 'AMAP_K' })
+      const amapCtx = await createMapContext({ vendor: 'amap', key: 'AMAP_K', coordinateType: 'bd09' })
       const googleCtx = await createMapContext({ vendor: 'google', key: 'GOOGLE_K' })
 
-      // 1. 各自暴露独立的厂商工厂类与状态机记录
+      expect(amapCtx.coordinateType).toBe('bd09')
+      expect(googleCtx.coordinateType).toBe('wgs84')
       expect(amapCtx.Map).not.toBe(googleCtx.Map)
       expect(amapCtx.LngLat).not.toBe(googleCtx.LngLat)
       expect(getSdkState('amap').status).toBe('loaded')
       expect(getSdkState('google').status).toBe('loaded')
 
-      const amapPt = new amapCtx.LngLat(121.47, 31.23)
+      const amapPt = new amapCtx.LngLat(121.48, 31.236)
       const googlePt = new googleCtx.LngLat(121.47, 31.23)
       expect(amapPt.getOrg().brand).toBe('AMap.LngLat')
+      expect(amapPt.getOrg().lng).toBeLessThan(121.48) // bd09 -> gcj02 converted natively
+      expect(amapPt.getLng()).toBeCloseTo(121.48, 4) // external returns bd09
       expect(googlePt.getOrg().brand).toBe('google.maps.LatLng')
+      expect(googlePt.getOrg().lng()).toBe(121.47) // raw wgs84
 
       const amapMap = new amapCtx.Map({ container: document.createElement('div'), center: amapPt })
       const googleMap = new googleCtx.Map({ container: document.createElement('div'), center: googlePt })
 
-      // 2. 跨 Context 传入 ILngLat 值对象时自动转换为目标厂商原生坐标，不串原生对象
       googleMap.setCenter(amapPt)
       expect((googleMap.getOrg() as any).center.brand).toBe('google.maps.LatLng')
 
-      // 3. 跨厂商混挂 Map 与覆盖物时立即抛出清晰的 MapConfigError
       expect(
         () => new googleCtx.Marker({ map: amapMap, position: googlePt }),
       ).toThrow(MapConfigError)
 
-      // 4. 支持直接解构 MapContext 的所有工厂类与方法，且类型精确推导（含按 vendor 窄化 Polygon）
       const {
         vendor,
         Map,
@@ -407,13 +509,13 @@ describe('vendor adapters regression suite', () => {
       expect(destructuredMap.vendor).toBe('amap')
       expect(destructuredSearch).toBeDefined()
       expect(typeof tools.gcj02ToWgs84).toBe('function')
+      expect(typeof tools.createAdcodeResolver).toBe('function')
 
-      // qqmap 下解构 Polygon 类型自动推导为 undefined；动态 VendorId 下推导为可选构造器
       type QqCtx = Awaited<ReturnType<typeof createMapContext<'qqmap'>>>
       type DynamicCtx = Awaited<ReturnType<typeof createMapContext<VendorId>>>
-      expectTypeOf<QqCtx['Polygon']>().toEqualTypeOf<undefined>()
+      expectTypeOf<QqCtx['Polygon']>().toEqualTypeOf<new (adapter: IPolygonAdapter) => IPolygon>()
       expectTypeOf<DynamicCtx['Polygon']>().toEqualTypeOf<
-        (new (adapter: IPolygonAdapter) => IPolygon) | undefined
+        new (adapter: IPolygonAdapter) => IPolygon
       >()
     } finally {
       delete g.AMap

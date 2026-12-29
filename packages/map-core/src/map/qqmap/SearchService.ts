@@ -1,17 +1,15 @@
 /**
  * 腾讯地图搜索服务：
  * - 关键词建议：qq.maps.SearchService（complete 回调，含 CITY_LIST 城市列表自动收敛）；
- * - 逆地理厂商直连走腾讯 WebService geocoder（JSONP，要求 RequestAdapter.jsonp）。
+ * - 逆地理解析：由基类 SearchServiceBasic 统一调度（handler → qq.maps.Geocoder 内置 JSAPI）。
  */
-import { MapConfigError } from '../../errors'
-import type { IGeocoder, ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
+import type { ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
 import type { SearchServiceOptions } from '../base/SearchServiceBasic'
 import SearchServiceBasic from '../base/SearchServiceBasic'
 import { PoiInfo } from '../base/PoiInfo'
 import { SearchResult } from '../base/SearchResult'
+import { fromVendorNativeCoords } from '../base/vendor-coord'
 import { getVendorNamespace } from '../vendor-ns'
-
-const QQ_REGEO_URL = 'https://apis.map.qq.com/ws/geocoder/v1/'
 
 export default class SearchService extends SearchServiceBasic implements ISearchService {
   private defaultComplete?: SearchCompleteCallback
@@ -23,13 +21,16 @@ export default class SearchService extends SearchServiceBasic implements ISearch
     this.applyCommonOptions(options)
     this.defaultComplete = options.complete
     this.activeComplete = options.complete
-    const params: Record<string, unknown> = {
-      complete: this.completeProxy((res, status) => this.activeComplete?.(res, status)),
+    const SearchCtor = getVendorNamespace('qqmap').SearchService
+    if (SearchCtor) {
+      const params: Record<string, unknown> = {
+        complete: this.completeProxy((res, status) => this.activeComplete?.(res, status)),
+      }
+      if (options.error) params.error = this.errorProxy(options.error)
+      if (options.location) params.location = options.location
+      if (typeof options.autoExtend === 'boolean') params.autoExtend = options.autoExtend
+      this.self = new SearchCtor(params)
     }
-    if (options.error) params.error = this.errorProxy(options.error)
-    if (options.location) params.location = options.location
-    if (typeof options.autoExtend === 'boolean') params.autoExtend = options.autoExtend
-    this.self = new (getVendorNamespace('qqmap').SearchService)(params)
   }
 
   public completeProxy = (
@@ -52,8 +53,13 @@ export default class SearchService extends SearchServiceBasic implements ISearch
         poiInfo.type = 'poi'
         poiInfo.name = poi.name
         poiInfo.address = poi.address || poi.name
-        poiInfo.latitude = poi.latLng?.lat
-        poiInfo.longitude = poi.latLng?.lng
+        const rawLat = typeof poi.latLng?.getLat === 'function' ? poi.latLng.getLat() : poi.latLng?.lat
+        const rawLng = typeof poi.latLng?.getLng === 'function' ? poi.latLng.getLng() : poi.latLng?.lng
+        if (typeof rawLng === 'number' && typeof rawLat === 'number') {
+          const [lng, lat] = fromVendorNativeCoords('qqmap', rawLng, rawLat, this.coordinateType)
+          poiInfo.longitude = lng
+          poiInfo.latitude = lat
+        }
         resultList.list.push(poiInfo)
       }
       fun(resultList, 'success')
@@ -80,39 +86,11 @@ export default class SearchService extends SearchServiceBasic implements ISearch
     })
   }
 
-  protected async runVendorDirectGeocoder(
-    lng: number,
-    lat: number,
-    config: { key: string; url?: string },
-  ): Promise<Partial<IGeocoder>> {
-    if (!this.request?.jsonp) {
-      throw new MapConfigError(
-        'qqmap vendor-direct geocoder requires RequestAdapter.jsonp (e.g. fetchRequestAdapter)',
-      )
-    }
-    const body = await this.request.jsonp<any>(config.url ?? QQ_REGEO_URL, {
-      params: {
-        location: `${lat},${lng}`,
-        output: 'jsonp',
-        key: config.key,
-      },
-    })
-    const result = body?.result
-    return {
-      address: result?.address,
-      name: result?.address,
-      adcode: result?.ad_info?.adcode,
-      country: result?.address_component?.nation,
-      province: result?.address_component?.province,
-      city: result?.address_component?.city,
-    }
-  }
-
   public setPageSize(pageSize: number): void {
-    ;(this.self as any).setPageCapacity(pageSize)
+    ;(this.self as any)?.setPageCapacity?.(pageSize)
   }
 
   public setPageNumber(pageNumber: number): void {
-    ;(this.self as any).setPageIndex(pageNumber - 1)
+    ;(this.self as any)?.setPageIndex?.(pageNumber - 1)
   }
 }

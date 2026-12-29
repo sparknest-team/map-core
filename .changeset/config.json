@@ -5,7 +5,9 @@
   "linked": [],
   "baseBranch": "main",
   "updateInternalDependencies": "patch",
-  "ignore": [],
+  "ignore": [
+    "@sparknest/map-core-playground"
+  ],
   "changelog": [
     "@changesets/changelog-github",
     {

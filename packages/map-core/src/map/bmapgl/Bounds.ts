@@ -1,46 +1,60 @@
 import LngLat from './LngLat'
 import Basic from '../base/Basic'
+import { unwrapVendorLngLat } from '../base/interop'
 import type { IBounds } from '../interface/IBounds'
+import type { ILngLat } from '../interface/ILngLat'
 import { getVendorNamespace } from '../vendor-ns'
 
 function readPoint(point: any): LngLat {
-  const lng = typeof point.getLng === 'function' ? point.getLng() : point.lng
-  const lat = typeof point.getLat === 'function' ? point.getLat() : point.lat
-  return new LngLat(lng, lat)
+  if (typeof point.getLng === 'function' && typeof point.getLat === 'function') {
+    return new LngLat(point.getLng(), point.getLat())
+  }
+  return LngLat.fromNative(point)
 }
 
 export default class Bounds extends Basic implements IBounds {
-  constructor(sw: LngLat, ne: LngLat) {
+  public readonly vendor = 'bmapgl' as const
+
+  constructor(sw: ILngLat, ne: ILngLat) {
     super()
     if (typeof sw === 'undefined' || typeof ne === 'undefined') {
       throw Error('params is invalid')
-    } else {
-      this.self = new (getVendorNamespace('bmapgl').Bounds)(sw.getOrg(), ne.getOrg())
     }
+    this.self = new (getVendorNamespace('bmapgl').Bounds)(
+      unwrapVendorLngLat(sw, 'bmapgl', LngLat),
+      unwrapVendorLngLat(ne, 'bmapgl', LngLat),
+    )
   }
 
-  public contains(lngLat: any) {
-    return this.self.containsPoint(lngLat.getOrg ? lngLat.getOrg() : lngLat)
+  public contains(lngLat: ILngLat): boolean {
+    return Boolean(this.self.containsPoint(unwrapVendorLngLat(lngLat, 'bmapgl', LngLat)))
   }
 
-  public equals(bounds: Bounds) {
-    return this.self.equals(bounds.getOrg())
+  public equals(bounds: IBounds): boolean {
+    if (!bounds) return false
+    return this.getSouthWest().equals(bounds.getSouthWest()) && this.getNorthEast().equals(bounds.getNorthEast())
   }
 
-  public extend(lngLat: LngLat) {
-    this.self.extend(lngLat.getOrg())
+  public extend(lngLat: ILngLat): IBounds {
+    this.self.extend(unwrapVendorLngLat(lngLat, 'bmapgl', LngLat))
     return this
   }
 
-  public getCenter() {
+  public getCenter(): ILngLat {
     return readPoint(this.self.getCenter())
   }
 
-  public getSouthWest() {
+  public getSouthWest(): ILngLat {
     return readPoint(this.self.getSouthWest())
   }
 
-  public getNorthEast() {
+  public getNorthEast(): ILngLat {
     return readPoint(this.self.getNorthEast())
+  }
+
+  public toString(): string {
+    const sw = this.getSouthWest()
+    const ne = this.getNorthEast()
+    return `${sw.getLng()},${sw.getLat()};${ne.getLng()},${ne.getLat()}`
   }
 }

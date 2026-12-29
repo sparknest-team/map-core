@@ -1,11 +1,3 @@
-import Map from './Map'
-import LngLat from './LngLat'
+import type { IPolygonAdapter } from '../interface/IPolygonAdapter'
 
-export interface PolygonAdapter {
-  path: LngLat[]
-  strokeColor?: string
-  strokeWeight?: number
-  strokeOpacity?: number
-  strokeStyle?: string
-  map: Map
-}
+export type PolygonAdapter = IPolygonAdapter

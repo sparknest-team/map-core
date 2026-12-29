@@ -1,12 +1,15 @@
 import { getVendorNamespace } from '../vendor-ns'
 import { getBoundsFromPoints } from '../base/bounds'
+import { createClickPayload, unwrapVendorLngLat } from '../base/interop'
+import { computeDistanceMeters } from '../base/location'
+import { runSdkGeocoder } from '../base/sdk-geocoder'
+import { getVendorCoordinateType } from '../base/vendor-coord'
 import util from './util'
 import LngLat from './LngLat'
 import Bounds from './Bounds'
 import Pixel from './Pixel'
-import type { IMap, IMapAdapter } from '../interface'
+import type { GeocoderRequestOptions, IBounds, IGeocoder, ILngLat, IMap, IMapAdapter, IPixel } from '../interface'
 import Basic from '../base/Basic'
-import { bd09ToGcj02, gcj02ToBd09 } from '../base/location'
 
 interface BmapListenerRecord {
   method: string
@@ -18,6 +21,7 @@ interface BmapListenerRecord {
 
 export default class Map extends Basic implements IMap {
   public readonly vendor = 'bmapgl' as const
+
   static get defaultAdapter() {
     return {}
   }
@@ -31,19 +35,19 @@ export default class Map extends Basic implements IMap {
       resizeEnable: true,
     }
     if (typeof adapter.container === 'string') {
-      const dom = document.getElementById(adapter.container)
+      const dom = typeof document !== 'undefined' ? document.getElementById(adapter.container) : null
       dom?.classList.add('sparknest-map-wrapper')
-    } else if (adapter.container instanceof HTMLElement) {
+    } else if (typeof HTMLElement !== 'undefined' && adapter.container instanceof HTMLElement) {
       adapter.container.classList.add('sparknest-map-wrapper')
     }
     this.self = new (getVendorNamespace('bmapgl').Map)(adapter.container, params)
     if (adapter.center) {
-      const center = adapter.center
-      const [lng, lat] = gcj02ToBd09([center.getLng(), center.getLat()])
-      // BMapGL 需要调用 centerAndZoom 初始化
-      this.self.centerAndZoom(new LngLat(lng, lat).getOrg(), adapter.zoom ?? 15)
+      // unwrapVendorLngLat 返回的 BMapGL.Point 已按当前 coordinateType 完成转换，绝不二次偏移
+      this.self.centerAndZoom(
+        unwrapVendorLngLat(adapter.center, 'bmapgl', LngLat),
+        adapter.zoom ?? 15,
+      )
     }
-    // 默认开启拖拽与滚轮/双击缩放，仅显式传 false 时禁用，与其余厂商行为一致
     if (adapter.dragEnable === false) {
       this.self.disableDragging()
     } else {
@@ -73,10 +77,14 @@ export default class Map extends Basic implements IMap {
     }
   }
 
-  public getDistance(lngLat1: LngLat, lngLat2: LngLat) {
-    const lngLat1Local = lngLat1.getOrg()
-    const lngLat2Local = lngLat2.getOrg()
-    return this.self.getDistance(lngLat1Local, lngLat2Local)
+  public getDistance(lngLat1: ILngLat, lngLat2: ILngLat): number {
+    if (typeof this.self.getDistance === 'function') {
+      return this.self.getDistance(
+        unwrapVendorLngLat(lngLat1, 'bmapgl', LngLat),
+        unwrapVendorLngLat(lngLat2, 'bmapgl', LngLat),
+      )
+    }
+    return computeDistanceMeters(lngLat1.getLng(), lngLat1.getLat(), lngLat2.getLng(), lngLat2.getLat())
   }
 
   public addControl(type: string) {
@@ -92,7 +100,7 @@ export default class Map extends Basic implements IMap {
     }
   }
 
-  public on(method: string, callback: (e?: any) => void, context: any) {
+  public on(method: string, callback: (e?: any) => void, context?: any) {
     let eventName = ''
     let handler: ((e?: any) => void) | undefined
     if (method === 'tilesloaded' || method === 'zoomend' || method === 'moveend') {
@@ -103,13 +111,10 @@ export default class Map extends Basic implements IMap {
     } else if (method === 'click') {
       eventName = 'click'
       handler = (e: any) => {
-        const pt = e?.latlng ?? e?.point
-        const [lng, lat] = pt ? bd09ToGcj02([pt.lng, pt.lat]) : [0, 0]
-        callback.apply(context, [
-          {
-            lngLat: new LngLat(lng, lat),
-          },
-        ] as any)
+        const rawPt = e?.latlng ?? e?.point
+        const pt = rawPt ? LngLat.fromNative(rawPt) : new LngLat(0, 0)
+        const px = e?.pixel ? new Pixel(e.pixel.x, e.pixel.y) : undefined
+        callback.call(context, createClickPayload(pt, px, e))
       }
     }
     if (!eventName || !handler) return
@@ -117,7 +122,7 @@ export default class Map extends Basic implements IMap {
     this.listeners.push({ method, eventName, callback, context, handler })
   }
 
-  public off(method: string, callback: (e?: any) => void, context: any) {
+  public off(method: string, callback: (e?: any) => void, context?: any) {
     this.listeners = this.listeners.filter((item) => {
       const matched =
         item.method === method &&
@@ -135,7 +140,11 @@ export default class Map extends Basic implements IMap {
   }
 
   public clearMap() {
-    this.self.clearOverlays ? this.self.clearOverlays() : this.self.clearMap?.()
+    if (this.self.clearOverlays) {
+      this.self.clearOverlays()
+    } else {
+      this.self.clearMap?.()
+    }
   }
 
   public destroy() {
@@ -146,7 +155,7 @@ export default class Map extends Basic implements IMap {
     this.self.destroy?.()
   }
 
-  public getZoom() {
+  public getZoom(): number {
     return this.self.getZoom()
   }
 
@@ -154,40 +163,30 @@ export default class Map extends Basic implements IMap {
     this.self.setZoom(level)
   }
 
-  public setCenter(lngLat: LngLat) {
-    const [lng, lat] = gcj02ToBd09([lngLat.getLng(), lngLat.getLat()])
-    this.self.setCenter(new LngLat(lng, lat).getOrg())
+  public setCenter(lngLat: ILngLat) {
+    this.self.setCenter(unwrapVendorLngLat(lngLat, 'bmapgl', LngLat))
   }
 
-  public getCenter() {
-    const lngLatLocal = this.self.getCenter()
-    // 转换成 GCJ02 坐标系
-    const [lng, lat] = bd09ToGcj02([lngLatLocal.lng, lngLatLocal.lat])
-    return new LngLat(lng, lat)
+  public getCenter(): ILngLat {
+    return LngLat.fromNative(this.self.getCenter())
   }
 
   public getContainer(): HTMLElement {
     return this.self.getContainer()
   }
 
-  public getBounds() {
+  public getBounds(): IBounds {
     const b = this.self.getBounds()
-    const swRaw = b.getSouthWest()
-    const neRaw = b.getNorthEast()
-    const [swLng, swLat] = bd09ToGcj02([swRaw.lng, swRaw.lat])
-    const [neLng, neLat] = bd09ToGcj02([neRaw.lng, neRaw.lat])
-    return new Bounds(new LngLat(swLng, swLat), new LngLat(neLng, neLat))
+    return new Bounds(LngLat.fromNative(b.getSouthWest()), LngLat.fromNative(b.getNorthEast()))
   }
 
-  public setBounds(bounds: Bounds) {
-    const sw = bounds.getSouthWest()
-    const ne = bounds.getNorthEast()
-    const [swLng, swLat] = gcj02ToBd09([sw.getLng(), sw.getLat()])
-    const [neLng, neLat] = gcj02ToBd09([ne.getLng(), ne.getLat()])
+  public setBounds(bounds: IBounds) {
+    const sw = unwrapVendorLngLat(bounds.getSouthWest(), 'bmapgl', LngLat)
+    const ne = unwrapVendorLngLat(bounds.getNorthEast(), 'bmapgl', LngLat)
     if (this.self.setViewport) {
-      this.self.setViewport([new LngLat(swLng, swLat).getOrg(), new LngLat(neLng, neLat).getOrg()])
+      this.self.setViewport([sw, ne])
     } else {
-      this.self.setBounds?.(new Bounds(new LngLat(swLng, swLat), new LngLat(neLng, neLat)).getOrg())
+      this.self.setBounds?.(bounds.getOrg())
     }
   }
 
@@ -195,44 +194,27 @@ export default class Map extends Basic implements IMap {
     return getBoundsFromPoints('bmapgl', points)
   }
 
-  public geocoder(lngLat: LngLat) {
-    return new Promise((resolve, reject) => {
-      const geocoder = new (getVendorNamespace('bmapgl').Geocoder)()
-      const [bLng, bLat] = gcj02ToBd09([lngLat.getLng(), lngLat.getLat()])
-      geocoder.getLocation(new LngLat(bLng, bLat).getOrg(), (result: any) => {
-        const comp = result?.addressComponents ?? result?.content?.address_detail
-        if (result && (result.address || comp)) {
-          let city = comp?.city ?? null
-          if (city === '') {
-            city = comp?.district ?? null
-          }
-          resolve({
-            address: result.address ?? '',
-            addressComponent: {
-              country: comp?.country ?? null,
-              province: comp?.province ?? null,
-              city,
-              district: comp?.district ?? null,
-              street: comp?.street ?? null,
-              streetNumber: comp?.streetNumber ?? comp?.street_number ?? null,
-            },
-          })
-        } else {
-          reject(new Error('geocoder error'))
-        }
-      })
+  public geocoder(lngLat: ILngLat, options?: GeocoderRequestOptions): Promise<IGeocoder> {
+    return runSdkGeocoder('bmapgl', lngLat.getLng(), lngLat.getLat(), {
+      signal: options?.signal,
+      coordinateType: getVendorCoordinateType('bmapgl'),
     })
   }
 
-  public fromPixelToLngLat(pixel: Pixel) {
-    return util.convertLngLat(
-      this.self.pixelToLngLat(pixel.getOrg(), this.self.getZoom()),
-    )
+  public fromPixelToLngLat(pixel: IPixel): ILngLat {
+    const raw =
+      typeof this.self.pixelToPoint === 'function'
+        ? this.self.pixelToPoint(pixel.getOrg())
+        : this.self.pixelToLngLat(pixel.getOrg(), this.self.getZoom())
+    return util.convertLngLat(raw)
   }
 
-  public formLngLatToPixel(lngLat: LngLat) {
-    return util.convertPixel(
-      this.self.lnglatToPixel(lngLat.getOrg(), this.self.getZoom()),
-    )
+  public fromLngLatToPixel(lngLat: ILngLat): IPixel {
+    const nativePt = unwrapVendorLngLat(lngLat, 'bmapgl', LngLat)
+    const raw =
+      typeof this.self.pointToPixel === 'function'
+        ? this.self.pointToPixel(nativePt)
+        : this.self.lnglatToPixel(nativePt, this.self.getZoom())
+    return util.convertPixel(raw)
   }
 }

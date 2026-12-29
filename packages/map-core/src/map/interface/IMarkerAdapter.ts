@@ -1,21 +1,23 @@
 import type { ILngLat } from './ILngLat'
-import type { IMap } from './IMap'
+import type { IMap, MapClickEvent } from './IMap'
 import type { IOffset } from './IOffset'
 import type { ISize } from './ISize'
 import type { IPixel } from './IPixel'
 
 export interface IMarkerAdapter {
-  onClick?: (e: { latLng: ILngLat; pixel?: IPixel }) => void
+  onClick?: (e: MapClickEvent) => void
   map?: IMap
   position?: ILngLat
   offset?: IOffset
   content?: string
-  icon?: string | {
-    url: string
-    size?: ISize
-    anchor?: IPixel
-    origin?: IPixel
-  }
+  icon?:
+    | string
+    | {
+        url: string
+        size?: ISize
+        anchor?: IPixel
+        origin?: IPixel
+      }
   autoRotation?: boolean
   angle?: number
 }

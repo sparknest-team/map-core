@@ -1,12 +1,13 @@
 import { getVendorNamespace } from '../vendor-ns'
 import { getBoundsFromPoints } from '../base/bounds'
-import { unwrapVendorLngLat } from '../base/interop'
+import { createClickPayload, unwrapVendorLngLat } from '../base/interop'
+import { computeDistanceMeters } from '../base/location'
+import { runSdkGeocoder } from '../base/sdk-geocoder'
+import { getVendorCoordinateType } from '../base/vendor-coord'
 import util from './util'
 import LngLat from './LngLat'
-import Pixel from './Pixel'
-import Bounds from './Bounds'
 import Basic from '../base/Basic'
-import type { ILngLat, IMap, IMapAdapter } from '../interface'
+import type { GeocoderRequestOptions, IBounds, IGeocoder, ILngLat, IMap, IMapAdapter, IPixel } from '../interface'
 
 interface AmapListenerRecord {
   method: string
@@ -59,9 +60,9 @@ export default class Map extends Basic implements IMap {
     }
 
     if (typeof adapter.container === 'string') {
-      const dom = document.getElementById(adapter.container)
+      const dom = typeof document !== 'undefined' ? document.getElementById(adapter.container) : null
       dom?.classList.add('sparknest-map-wrapper')
-    } else if (adapter.container instanceof HTMLElement) {
+    } else if (typeof HTMLElement !== 'undefined' && adapter.container instanceof HTMLElement) {
       adapter.container.classList.add('sparknest-map-wrapper')
     }
 
@@ -78,10 +79,13 @@ export default class Map extends Basic implements IMap {
     }
   }
 
-  public getDistance(lngLat1: LngLat, lngLat2: LngLat) {
-    const lngLat1Local = lngLat1.getOrg()
-    const lngLat2Local = lngLat2.getOrg()
-    return lngLat1Local.distance(lngLat2Local)
+  public getDistance(lngLat1: ILngLat, lngLat2: ILngLat): number {
+    const p1 = unwrapVendorLngLat(lngLat1, 'amap', LngLat)
+    const p2 = unwrapVendorLngLat(lngLat2, 'amap', LngLat)
+    if (typeof p1?.distance === 'function') {
+      return p1.distance(p2)
+    }
+    return computeDistanceMeters(lngLat1.getLng(), lngLat1.getLat(), lngLat2.getLng(), lngLat2.getLat())
   }
 
   public addControl(type: string) {
@@ -93,7 +97,7 @@ export default class Map extends Basic implements IMap {
     }
   }
 
-  public on(method: string, callback: (e?: any) => void, context: any) {
+  public on(method: string, callback: (e?: any) => void, context?: any) {
     let eventName = ''
     let handler: (e?: any) => void = callback
     if (method === 'tilesloaded') {
@@ -105,7 +109,9 @@ export default class Map extends Basic implements IMap {
     } else if (method === 'click') {
       eventName = 'click'
       handler = (e: any) => {
-        callback.apply(context, [{ lngLat: new LngLat(e.lnglat.getLng(), e.lnglat.getLat()) }] as any)
+        const pt = LngLat.fromNative(e?.lnglat)
+        const px = e?.pixel != null ? util.convertPixel(e.pixel) : undefined
+        callback.call(context, createClickPayload(pt, px, e))
       }
     }
     if (!eventName) return
@@ -113,7 +119,7 @@ export default class Map extends Basic implements IMap {
     this.listeners.push({ method, eventName, callback, context, handler })
   }
 
-  public off(method: string, callback: (e?: any) => void, context: any) {
+  public off(method: string, callback: (e?: any) => void, context?: any) {
     this.listeners = this.listeners.filter((item) => {
       const matched =
         item.method === method &&
@@ -142,7 +148,7 @@ export default class Map extends Basic implements IMap {
     this.self.clearInfoWindow()
   }
 
-  public getZoom() {
+  public getZoom(): number {
     return this.self.getZoom()
   }
 
@@ -154,20 +160,19 @@ export default class Map extends Basic implements IMap {
     this.self.setCenter(unwrapVendorLngLat(lngLat, 'amap', LngLat))
   }
 
-  public getCenter() {
-    const lngLatLocal = this.self.getCenter()
-    return new LngLat(lngLatLocal.getLng(), lngLatLocal.getLat())
+  public getCenter(): ILngLat {
+    return LngLat.fromNative(this.self.getCenter())
   }
 
   public getContainer(): HTMLElement {
     return this.self.getContainer()
   }
 
-  public getBounds() {
+  public getBounds(): IBounds {
     return util.convertBounds(this.self.getBounds())
   }
 
-  public setBounds(bounds: Bounds) {
+  public setBounds(bounds: IBounds) {
     this.self.setBounds(bounds.getOrg())
   }
 
@@ -175,49 +180,28 @@ export default class Map extends Basic implements IMap {
     return getBoundsFromPoints('amap', points)
   }
 
-  public geocoder(lngLat: LngLat) {
-    const target = lngLat instanceof LngLat ? lngLat.getOrg() : lngLat
-    return new Promise((resolve, reject) => {
-      const geocoder = new (getVendorNamespace('amap').Geocoder)({
-        radius: 1000,
-      })
-      geocoder.getAddress(target, (status: any, result: any) => {
-        if (status === 'complete' && result.info === 'OK') {
-          const component = result.regeocode.addressComponent
-          let city = component.city
-          if (city === '') {
-            // 直辖市和县级市的时候 city 可能为空
-            const prefix = component.adcode.substring(0, 2)
-            if (prefix === '11' || prefix === '12' || prefix === '31' || prefix === '50') {
-              city = component.province
-            } else {
-              city = component.district
-            }
-          }
-          resolve({
-            address: result.regeocode.formattedAddress,
-            addressComponent: {
-              country: null,
-              province: component.province,
-              city,
-              district: component.district,
-              street: component.street,
-              streetNumber: component.streetNumber,
-            },
-          })
-        } else {
-          reject(new Error('geocoder error'))
-        }
-      })
+  public geocoder(lngLat: ILngLat, options?: GeocoderRequestOptions): Promise<IGeocoder> {
+    return runSdkGeocoder('amap', lngLat.getLng(), lngLat.getLat(), {
+      signal: options?.signal,
+      coordinateType: getVendorCoordinateType('amap'),
     })
   }
 
-  public fromPixelToLngLat(pixel: Pixel) {
-    return util.convertLngLat(this.self.pixelToLngLat(pixel.getOrg(), this.self.getZoom()))
+  public fromPixelToLngLat(pixel: IPixel): ILngLat {
+    const raw =
+      typeof this.self.containerToLngLat === 'function'
+        ? this.self.containerToLngLat(pixel.getOrg())
+        : this.self.pixelToLngLat(pixel.getOrg(), this.self.getZoom())
+    return util.convertLngLat(raw)
   }
 
-  public formLngLatToPixel(lngLat: LngLat) {
-    return util.convertPixel(this.self.lnglatToPixel(lngLat.getOrg(), this.self.getZoom()))
+  public fromLngLatToPixel(lngLat: ILngLat): IPixel {
+    const nativePt = unwrapVendorLngLat(lngLat, 'amap', LngLat)
+    const raw =
+      typeof this.self.lngLatToContainer === 'function'
+        ? this.self.lngLatToContainer(nativePt)
+        : this.self.lnglatToPixel(nativePt, this.self.getZoom())
+    return util.convertPixel(raw)
   }
 
   public panTo(params: any) {

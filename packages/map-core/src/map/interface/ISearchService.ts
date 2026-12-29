@@ -1,6 +1,5 @@
 import type { IBase } from './IBase'
 import type { PoiInfo } from '../base/PoiInfo'
-import type { SuggestInfo } from '../base/SuggestInfo'
 import type { SearchResult } from '../base/SearchResult'
 
 export interface IGeocoder {
@@ -15,10 +14,11 @@ export interface IGeocoder {
   longitude: number
 }
 
-export type SearchCompleteCallback = (
-  result: SearchResult<PoiInfo | SuggestInfo>,
-  status: string,
-) => void
+export interface GeocoderRequestOptions {
+  signal?: AbortSignal
+}
+
+export type SearchCompleteCallback = (result: SearchResult<PoiInfo>, status: string) => void
 
 export interface ISearchService extends IBase {
   setPageSize(pageSize: number): void
@@ -27,7 +27,7 @@ export interface ISearchService extends IBase {
 
   search(keyword: string, complete?: SearchCompleteCallback): void
 
-  geocoder(lng: number, lat: number): Promise<IGeocoder>
+  geocoder(lng: number, lat: number, options?: GeocoderRequestOptions): Promise<IGeocoder>
 
-  destroy?(): void
+  destroy(): void
 }

@@ -1,37 +1,55 @@
 /**
  * 百度地图 GL 搜索服务：
- * - 关键词建议：BMapGL.LocalSearch（构造时必须传入 map）；
- * - 逆地理厂商直连走 BMapGL.Geocoder（注意百度使用 BD-09 坐标系，
- *   入参 GCJ-02 会先转换，返回值仍以调用方原始经纬度为准）。
+ * - 关键词建议：BMapGL.LocalSearch（调用 search() 时若构造传入了 map 则绑定 map，否则传入 location 或城市字符串）；
+ * - 搜索结果 POI 坐标自动跟随当前 coordinateType（默认转回 GCJ-02，避免与 Map/Marker 二次偏移；设为 'bd09' 时保持原始 BD-09）；
+ * - 逆地理解析：由基类 SearchServiceBasic 统一调度（handler → BMapGL.Geocoder 内置 JSAPI）。
  */
 import { MapConfigError } from '../../errors'
-import type { IGeocoder, ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
+import type { ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
 import type { SearchServiceOptions } from '../base/SearchServiceBasic'
 import SearchServiceBasic from '../base/SearchServiceBasic'
 import { PoiInfo } from '../base/PoiInfo'
 import { SearchResult } from '../base/SearchResult'
 import { getVendorNamespace } from '../vendor-ns'
-import { gcj02ToBd09 } from '../base/location'
+import { fromVendorNativeCoords } from '../base/vendor-coord'
 import type Map from './Map'
 
 export default class SearchService extends SearchServiceBasic implements ISearchService {
-  private geo?: any
   private defaultComplete?: SearchCompleteCallback
   private activeComplete?: SearchCompleteCallback
+  private readonly mapOption?: Map
+  private readonly locationOption?: string
 
   constructor(options: SearchServiceOptions = {}) {
     super()
     this.vendorName = 'bmapgl'
     this.applyCommonOptions(options)
-    if (!options.map) {
-      throw new MapConfigError('[map-core] bmapgl SearchService requires `map` in options (BMapGL.LocalSearch)')
-    }
     this.defaultComplete = options.complete
     this.activeComplete = options.complete
-    const map = options.map as unknown as Map
-    this.self = new (getVendorNamespace('bmapgl').LocalSearch)(map.getOrg(), {
+    this.mapOption = options.map as unknown as Map | undefined
+    this.locationOption = options.location
+    const LocalSearch = getVendorNamespace('bmapgl').LocalSearch
+    if (LocalSearch && (this.mapOption || this.locationOption)) {
+      const target = this.mapOption ? this.mapOption.getOrg() : this.locationOption
+      this.self = new LocalSearch(target, {
+        onSearchComplete: this.completeProxy((res, status) => this.activeComplete?.(res, status)),
+      })
+    }
+  }
+
+  private ensureLocalSearch(): any {
+    if (this.self) return this.self
+    if (!this.mapOption && !this.locationOption) {
+      throw new MapConfigError(
+        '[map-core] bmapgl SearchService.search() requires `map` or `location` in options (BMapGL.LocalSearch)',
+      )
+    }
+    const LocalSearch = getVendorNamespace('bmapgl').LocalSearch
+    const target = this.mapOption ? this.mapOption.getOrg() : this.locationOption
+    this.self = new LocalSearch(target, {
       onSearchComplete: this.completeProxy((res, status) => this.activeComplete?.(res, status)),
     })
+    return this.self
   }
 
   public completeProxy = (
@@ -48,8 +66,17 @@ export default class SearchService extends SearchServiceBasic implements ISearch
         poiInfo.type = 'poi'
         poiInfo.name = poi.title
         poiInfo.address = poi.address || poi.title
-        poiInfo.latitude = poi.point?.lat
-        poiInfo.longitude = poi.point?.lng
+        if (typeof poi.city === 'string') poiInfo.city = poi.city
+        if (poi.point && typeof poi.point.lng === 'number' && typeof poi.point.lat === 'number') {
+          const [lng, lat] = fromVendorNativeCoords(
+            'bmapgl',
+            poi.point.lng,
+            poi.point.lat,
+            this.coordinateType,
+          )
+          poiInfo.longitude = lng
+          poiInfo.latitude = lat
+        }
         resultList.list.push(poiInfo)
       }
       fun(resultList, 'success')
@@ -62,41 +89,18 @@ export default class SearchService extends SearchServiceBasic implements ISearch
       this.cancelPendingSearch()
       return
     }
+    const localSearch = this.ensureLocalSearch()
     this.activeComplete = complete ?? this.defaultComplete
     this.scheduleSearch(() => {
-      ;(this.self as any).search(keyword, { forceLocal: false })
-    })
-  }
-
-  protected runVendorDirectGeocoder(
-    lng: number,
-    lat: number,
-    _config: { key: string; url?: string },
-  ): Promise<Partial<IGeocoder>> {
-    return new Promise((resolve) => {
-      const ns = getVendorNamespace('bmapgl')
-      // 百度使用 BD-09 坐标系：入参 GCJ-02 先转换
-      const [bLng, bLat] = gcj02ToBd09([lng, lat])
-      if (!this.geo) this.geo = new ns.Geocoder()
-      this.geo.getLocation(new ns.Point(bLng, bLat), (res: any) => {
-        const detail = res?.content?.address_detail
-        resolve({
-          address: res?.address,
-          name: res?.content?.poi_desc,
-          adcode: detail?.adcode,
-          country: detail?.country,
-          province: detail?.province,
-          city: detail?.city,
-        })
-      })
+      localSearch.search(keyword, { forceLocal: false })
     })
   }
 
   public setPageSize(pageSize: number): void {
-    ;(this.self as any).setPageCapacity(pageSize)
+    this.ensureLocalSearch().setPageCapacity?.(pageSize)
   }
 
   public setPageNumber(pageNumber: number): void {
-    ;(this.self as any).setPageIndex(pageNumber - 1)
+    this.ensureLocalSearch().setPageIndex?.(pageNumber - 1)
   }
 }

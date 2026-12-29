@@ -2,17 +2,28 @@
   "name": "@sparknest/map-core-monorepo",
   "private": true,
   "packageManager": "pnpm@10.23.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
   "scripts": {
-    "build": "pnpm -r build",
-    "test": "pnpm -r test",
-    "typecheck": "pnpm -r typecheck",
-    "quality": "pnpm typecheck && pnpm test && pnpm build",
+    "dev": "pnpm --filter @sparknest/map-core-playground dev",
+    "play": "pnpm --filter @sparknest/map-core-playground dev",
+    "build:lib": "pnpm --filter @sparknest/area-data build && pnpm --filter @sparknest/map-core build && pnpm --filter @sparknest/map-core-mcp build",
+    "build:doc": "pnpm --filter @sparknest/map-core-playground build",
+    "build": "pnpm build:lib && pnpm build:doc",
+    "lint": "oxlint packages playground/src scripts",
+    "lint:fix": "oxlint --fix packages playground/src scripts",
+    "test": "pnpm --filter @sparknest/area-data test && pnpm --filter @sparknest/map-core test && pnpm --filter @sparknest/map-core-mcp test",
+    "typecheck": "pnpm --filter @sparknest/area-data typecheck && pnpm --filter @sparknest/map-core typecheck && pnpm --filter @sparknest/map-core-playground typecheck",
+    "mcp": "node packages/docs-mcp/src/cli.mjs",
+    "quality": "pnpm lint && pnpm typecheck && pnpm build:lib && pnpm test && pnpm build:doc",
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install --lockfile-only --ignore-scripts",
     "release": "pnpm quality && changeset publish"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^1.0.1",
-    "@changesets/cli": "^3.0.3"
+    "@changesets/cli": "^3.0.3",
+    "oxlint": "^1.51.0"
   }
 }

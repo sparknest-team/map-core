@@ -33,7 +33,6 @@
         "default": "./dist/index.cjs"
       }
     },
-    "./style": "./dist/index.css",
     "./package.json": "./package.json"
   },
   "files": [
@@ -43,8 +42,7 @@
   ],
   "scripts": {
     "prepack": "pnpm build",
-    "build": "tsup && pnpm build:css",
-    "build:css": "sass --no-source-map src/style/index.scss dist/index.css",
+    "build": "tsup",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -57,7 +55,6 @@
   },
   "devDependencies": {
     "happy-dom": "^15.11.7",
-    "sass": "^1.80.0",
     "tsup": "^8.3.5",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8"

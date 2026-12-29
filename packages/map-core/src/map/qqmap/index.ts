@@ -7,6 +7,7 @@ import Pixel from './Pixel'
 import Bounds from './Bounds'
 import InfoWindow from './InfoWindow'
 import Polyline from './Polyline'
+import Polygon from './Polygon'
 import SearchService from './SearchService'
 
 export default {
@@ -19,5 +20,6 @@ export default {
   Bounds,
   InfoWindow,
   Polyline,
+  Polygon,
   SearchService,
 }

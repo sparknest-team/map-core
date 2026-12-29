@@ -56,12 +56,16 @@ export default class Polyline extends Basic implements IPolyline {
   }
 
   public getPath(): ILngLat[] {
-    return this.self.getPath().map((lngLat: any) => new LngLat(lngLat.getLng(), lngLat.getLat()))
+    return this.self.getPath().map((pt: any) => LngLat.fromNative(pt))
   }
 
   public setStrokeColor(color: string): void {
     this.adapter.strokeColor = color
-    this.self.setOptions ? this.self.setOptions({ strokeColor: color }) : this.self.setStrokeColor?.(color)
+    if (this.self.setOptions) {
+      this.self.setOptions({ strokeColor: color })
+    } else {
+      this.self.setStrokeColor?.(color)
+    }
   }
 
   public getStrokeColor(): any {
@@ -79,7 +83,11 @@ export default class Polyline extends Basic implements IPolyline {
 
   public setStrokeWeight(weight: number): void {
     this.adapter.strokeWeight = weight
-    this.self.setOptions ? this.self.setOptions({ strokeWeight: weight }) : this.self.setStrokeWeight?.(weight)
+    if (this.self.setOptions) {
+      this.self.setOptions({ strokeWeight: weight })
+    } else {
+      this.self.setStrokeWeight?.(weight)
+    }
   }
 
   public getStrokeWeight(): number {
@@ -88,7 +96,11 @@ export default class Polyline extends Basic implements IPolyline {
 
   public setStrokeStyle(style: 'dash' | 'solid'): void {
     this.adapter.strokeDashStyle = style
-    this.self.setOptions ? this.self.setOptions({ strokeStyle: style }) : this.self.setStrokeStyle?.(style)
+    if (this.self.setOptions) {
+      this.self.setOptions({ strokeStyle: style })
+    } else {
+      this.self.setStrokeStyle?.(style)
+    }
   }
 
   public getStrokeStyle(): string {

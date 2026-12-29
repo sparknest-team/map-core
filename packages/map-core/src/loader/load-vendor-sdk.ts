@@ -37,6 +37,10 @@ export interface LoadVendorSdkOptions {
   securityJsCode?: string
   /** 高德插件列表（如 ['Geocoder', 'PlaceSearch']） */
   plugins?: string[]
+  /** Google Maps SDK 语言（如 'zh-CN' / 'en-US'；不传则跟随浏览器语言） */
+  language?: string
+  /** Google Maps SDK 区域偏置（如 'CN' / 'US'） */
+  region?: string
 }
 
 interface LoadRequest {
@@ -86,6 +90,8 @@ function buildSignature(vendor: VendorId, key: string, options: LoadVendorSdkOpt
     options.url ?? '',
     options.securityJsCode ?? '',
     options.plugins ?? [],
+    options.language ?? '',
+    options.region ?? '',
   ])
 }
 
@@ -188,7 +194,13 @@ async function attemptLoad(
   }
 
   const meta = VENDOR_META[vendor]
-  const url = options.url ?? meta.buildSdkUrl(key, { plugins: options.plugins })
+  const url =
+    options.url ??
+    meta.buildSdkUrl(key, {
+      plugins: options.plugins,
+      language: options.language,
+      region: options.region,
+    })
   const scriptId = `sparknest-map-sdk-${vendor}`
   let scriptError = false
 

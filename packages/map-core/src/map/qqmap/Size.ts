@@ -12,15 +12,15 @@ export default class Size extends Basic implements ISize {
     }
   }
 
-  public getWidth() {
-    return this.self.getWidth()
+  public getWidth(): number {
+    return typeof this.self.getWidth === 'function' ? this.self.getWidth() : this.self.width
   }
 
-  public getHeight() {
-    return this.self.getHeight()
+  public getHeight(): number {
+    return typeof this.self.getHeight === 'function' ? this.self.getHeight() : this.self.height
   }
 
-  public toString() {
-    this.self.toString()
+  public toString(): string {
+    return this.self?.toString?.() ?? `${this.getWidth()},${this.getHeight()}`
   }
 }

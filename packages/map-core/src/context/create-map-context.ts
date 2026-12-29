@@ -9,6 +9,9 @@ import amapVendor from '../map/amap'
 import qqmapVendor from '../map/qqmap'
 import googleVendor from '../map/google'
 import bmapglVendor from '../map/bmapgl'
+import type { CoordinateSystem } from '../map/base/location'
+import { setVendorAdcodeResolver } from '../map/base/adcode-resolver'
+import { setVendorCoordinateType } from '../map/base/vendor-coord'
 import type { SearchServiceOptions } from '../map/base/SearchServiceBasic'
 import type {
   IBounds,
@@ -32,33 +35,30 @@ import * as tools from '../map/base/location'
 import type { MapCoreConfig } from './config'
 import type { VendorId } from '../types'
 
-/** 原生提供 Polygon 适配的厂商集合 */
-export type PolygonSupportedVendor = 'amap' | 'google'
-
-export type PolygonContextField<V extends VendorId> = [V] extends [PolygonSupportedVendor]
-  ? { readonly Polygon: new (adapter: IPolygonAdapter) => IPolygon }
-  : [V] extends [Exclude<VendorId, PolygonSupportedVendor>]
-    ? { readonly Polygon?: undefined }
-    : { readonly Polygon?: new (adapter: IPolygonAdapter) => IPolygon }
+/** 原生提供 Polygon 适配的厂商集合（四端均已补齐） */
+export type PolygonSupportedVendor = VendorId
 
 export interface MapContextBase<V extends VendorId = VendorId> {
   readonly vendor: V
+  /** 当前 Context 对外交互使用的坐标系（google 默认 wgs84，amap/qqmap/bmapgl 默认 gcj02，均可自定义覆盖） */
+  readonly coordinateType: CoordinateSystem
   readonly Map: new (adapter: IMapAdapter) => IMap
   readonly LngLat: new (lng: number, lat: number) => ILngLat
   readonly Marker: new (adapter: IMarkerAdapter) => IMarker
   readonly InfoWindow: new (adapter: IInfoWindowAdapter) => IInfoWindow
   readonly Polyline: new (adapter: IPolylineAdapter) => IPolyline
+  readonly Polygon: new (adapter: IPolygonAdapter) => IPolygon
   readonly Bounds: new (southWest: ILngLat, northEast: ILngLat) => IBounds
   readonly Pixel: new (x: number, y: number) => IPixel
   readonly Size: new (width: number, height: number) => ISize
   readonly Offset: new (width: number, height: number) => IOffset
-  /** 创建搜索服务（无 this 依赖，可直接解构调用）；未显式传 request 时复用 context 级配置 */
+  /** 创建搜索与逆地理服务（无 this 依赖，可直接解构调用）；默认启用内置 JSAPI Geocoder */
   readonly createSearchService: (options?: SearchServiceOptions) => ISearchService
-  /** 坐标转换工具（bd09/gcj02/wgs84） */
+  /** 坐标转换、全国区县 6 位 adcode 解析与球面几何工具 */
   readonly tools: typeof tools
 }
 
-export type MapContext<V extends VendorId = VendorId> = MapContextBase<V> & PolygonContextField<V>
+export type MapContext<V extends VendorId = VendorId> = MapContextBase<V>
 
 const VENDOR_CLASSES: Record<VendorId, Record<string, any>> = {
   amap: amapVendor as Record<string, any>,
@@ -80,18 +80,29 @@ export async function createMapContext<V extends VendorId = VendorId>(
     throw new MapConfigError('config.key is required (vendor JSAPI access key)')
   }
 
+  const coordinateType = setVendorCoordinateType(vendor, config.coordinateType)
+  const effectiveAdcodeResolver =
+    config.adcodeResolver ??
+    (typeof config.geocoder === 'object' ? config.geocoder?.adcodeResolver : undefined)
+  setVendorAdcodeResolver(vendor, effectiveAdcodeResolver)
+
   await loadVendorSdk(vendor, config.key, {
     url: config.sdkUrl,
     timeoutMs: config.loader?.timeoutMs,
     pollIntervalMs: config.loader?.pollIntervalMs,
+    retries: config.loader?.retries,
+    nonce: config.loader?.nonce,
     securityJsCode: config.securityJsCode,
     plugins: config.plugins,
+    language: config.language,
+    region: config.region,
   })
 
   const classes = VENDOR_CLASSES[vendor]
   const SearchServiceCtor = classes.SearchService
-  const ctx: MapContextBase<V> & { Polygon?: new (adapter: IPolygonAdapter) => IPolygon } = {
+  return {
     vendor: vendor as V,
+    coordinateType,
     Map: classes.Map,
     LngLat: classes.LngLat,
     Marker: classes.Marker,
@@ -105,9 +116,9 @@ export async function createMapContext<V extends VendorId = VendorId>(
     createSearchService: (options: SearchServiceOptions = {}) =>
       new SearchServiceCtor({
         ...options,
-        request: options.request ?? config.request,
+        geocoder: options.geocoder ?? config.geocoder,
+        coordinateType: options.coordinateType ?? coordinateType,
       }) as ISearchService,
     tools,
   }
-  return ctx as MapContext<V>
 }
