@@ -1,6 +1,6 @@
 {
   "name": "@sparknest/map-core-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Standalone MCP server for @sparknest/map-core guides, API reference, runnable TypeScript demos, coordinate conversions, and @sparknest/area-data adcode fallback lookup.",
   "keywords": [
     "mcp",
