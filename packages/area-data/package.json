@@ -1,6 +1,6 @@
 {
   "name": "@sparknest/area-data",
-  "version": "0.1.1",
+  "version": "1.0.0",
   "description": "China administrative division tree options ({ value, label, children }) aligned with SparkNest Cascader / Picker and @sparknest/map-core adcodeResolver fallback.",
   "keywords": [
     "area-data",

@@ -1,5 +1,11 @@
 # @sparknest/map-core
 
+## 1.0.0
+
+### Major Changes
+
+- Release 1.0.0 stable across `@sparknest/map-core`, `@sparknest/area-data`, and `@sparknest/map-core-mcp`.
+
 ## 0.2.0
 
 ### Minor Changes

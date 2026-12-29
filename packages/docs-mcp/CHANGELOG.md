@@ -1,5 +1,17 @@
 # @sparknest/map-core-mcp
 
+## 1.0.0
+
+### Major Changes
+
+- Release 1.0.0 stable across `@sparknest/map-core`, `@sparknest/area-data`, and `@sparknest/map-core-mcp`.
+
+### Patch Changes
+
+- Updated dependencies []:
+  - @sparknest/map-core@1.0.0
+  - @sparknest/area-data@1.0.0
+
 ## 0.1.1
 
 ### Patch Changes
