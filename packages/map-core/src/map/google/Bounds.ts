@@ -3,6 +3,12 @@ import LngLat from './LngLat'
 import Basic from '../base/Basic'
 import type { IBounds } from '../interface/IBounds'
 
+function readLngLat(point: any): LngLat {
+  const lng = typeof point.getLng === 'function' ? point.getLng() : point.lng()
+  const lat = typeof point.getLat === 'function' ? point.getLat() : point.lat()
+  return new LngLat(lng, lat)
+}
+
 export default class Bounds extends Basic implements IBounds {
   constructor(sw: LngLat, ne: LngLat) {
     super()
@@ -21,23 +27,20 @@ export default class Bounds extends Basic implements IBounds {
     return this.self.equals(bounds.getOrg())
   }
 
-  public extend(bounds: LngLat) {
-    throw new Error('not work')
-    return this.self.union(bounds.getOrg())
+  public extend(point: LngLat) {
+    this.self.extend(point.getOrg())
+    return this
   }
 
   public getCenter() {
-    const lngLatLocal = this.self.getCenter()
-    return new LngLat(lngLatLocal.getLng(), lngLatLocal.getLat())
+    return readLngLat(this.self.getCenter())
   }
 
   public getSouthWest() {
-    const lngLatLocal = this.self.getSouthWest()
-    return new LngLat(lngLatLocal.getLng(), lngLatLocal.getLat())
+    return readLngLat(this.self.getSouthWest())
   }
 
   public getNorthEast() {
-    const lngLatLocal = this.self.getNorthEast()
-    return new LngLat(lngLatLocal.getLng(), lngLatLocal.getLat())
+    return readLngLat(this.self.getNorthEast())
   }
 }

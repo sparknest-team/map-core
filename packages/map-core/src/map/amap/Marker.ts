@@ -1,4 +1,5 @@
 import { getVendorNamespace } from '../vendor-ns'
+import { unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
 import type { IMarker } from '../interface/IMarker'
 import Basic from '../base/Basic'
 import LngLat from './LngLat'
@@ -7,15 +8,21 @@ import Map from './Map'
 import type { IMarkerAdapter } from '../interface/IMarkerAdapter'
 import Pixel from './Pixel'
 
+interface MarkerListenerRecord {
+  method: string
+  callback: (e: any) => void
+  context: any
+  handler: (e: any) => void
+}
+
 export default class Marker extends Basic implements IMarker {
+  public readonly vendor = 'amap' as const
   static get defaultAdapter() {
     return {}
   }
 
-  /**
-   *
-   * ../..param {IAdapter} adapter
-   */
+  private listeners: MarkerListenerRecord[] = []
+
   constructor(adapter: IMarkerAdapter) {
     super()
     const {
@@ -34,10 +41,10 @@ export default class Marker extends Basic implements IMarker {
       angle,
     }
     if (map) {
-      param.map = map.getOrg()
+      param.map = unwrapVendorMap(map, 'amap')
     }
     if (position) {
-      param.position = position.getOrg()
+      param.position = unwrapVendorLngLat(position, 'amap', LngLat)
     }
     if (offset) {
       param.offset = offset.getOrg()
@@ -47,13 +54,14 @@ export default class Marker extends Basic implements IMarker {
         param.icon = icon
       } else {
         param.icon = new (getVendorNamespace('amap').Icon)({
-          size: icon.size?.getOrg(),    // 图标尺寸
-          imageSize: icon.size?.getOrg(),  // 根据所设置的大小拉伸或压缩图片
-          image: icon.url,  // Icon的图像
-          imageOffset: new Pixel(0, 0).getOrg(),  // 图像相对展示区域的偏移量，适于雪碧图等
+          size: icon.size?.getOrg(),
+          imageSize: icon.size?.getOrg(),
+          image: icon.url,
+          imageOffset: new Pixel(0, 0).getOrg(),
         })
-        // 如果有icon的时候，重置 offset 和 anchor
-        param.offset = new Pixel(icon.anchor?.getX() as number, 0).getOrg()
+        if (icon.anchor) {
+          param.offset = new Pixel(icon.anchor.getX(), 0).getOrg()
+        }
         param.anchor = 'bottom-left'
       }
     }
@@ -69,7 +77,7 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public setPosition(lngLat: LngLat) {
-    this.self.setPosition(lngLat.getOrg())
+    this.self.setPosition(unwrapVendorLngLat(lngLat, 'amap', LngLat))
   }
 
   public getPosition() {
@@ -93,16 +101,13 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public moveAlong(lngLats: LngLat[], speed: number) {
-    const lngLatsTemp = [] as any[]
-    lngLats.forEach((lngLat: LngLat) => {
-      lngLatsTemp.push(lngLat.getOrg())
-    })
+    const lngLatsTemp = lngLats.map((lngLat) => lngLat.getOrg())
     this.self.moveAlong(lngLatsTemp, speed)
   }
 
   public setMap(map: Map | null): void {
     if (map) {
-      this.self.setMap(map.getOrg())
+      this.self.setMap(unwrapVendorMap(map, 'amap'))
     } else {
       this.self.setMap(null)
     }
@@ -113,44 +118,39 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public on(method: string, callback: (e: any) => void, context: any) {
+    let handler: ((e: any) => void) | undefined
     if (method === 'moving') {
-      this.self.on('moving', ({ passedPath }: { passedPath: any[] }) => {
-        const lngLatsTemp = [] as any[]
-        passedPath.forEach((lngLat) => {
-          lngLatsTemp.push(new LngLat(lngLat.getLng(), lngLat.getLat()))
-        })
+      handler = ({ passedPath }: { passedPath: any[] }) => {
+        const lngLatsTemp = (passedPath ?? []).map(
+          (lngLat) => new LngLat(lngLat.getLng(), lngLat.getLat()),
+        )
         callback.apply(context, [{ passedPath: lngLatsTemp }])
-      }, context)
-    }
-    if (method === 'moveend') {
-      this.self.on('moveend', callback, context)
-    }
-    if (method === 'click') {
-      this.self.on('click', (e: any) => {
-        return callback({
+      }
+    } else if (method === 'moveend') {
+      handler = callback
+    } else if (method === 'click') {
+      handler = (e: any) => {
+        return callback.call(context, {
           latLng: new LngLat(e.lnglat.lng, e.lnglat.lat),
           pixel: new Pixel(e.pixel.x, e.pixel.y),
         })
-      }, context)
+      }
     }
+    if (!handler) return
+    this.self.on(method, handler, context)
+    this.listeners.push({ method, callback, context, handler })
   }
 
   public off(method: string, callback: (e: any) => void, context: any) {
-    if (method === 'moving') {
-      this.self.off('moving', (lngLats: [any]) => {
-        const lngLatsTemp = [] as any[]
-        lngLats.forEach((lngLat) => {
-          lngLatsTemp.push(new LngLat(lngLat.getLng(), lngLat.getLat()))
-        })
-        callback(lngLatsTemp)
-      }, context)
-    }
-    if (method === 'moveend') {
-      this.self.off('moveend', callback, context)
-    }
-    if (method === 'click') {
-      this.self.off('click', callback, context)
-    }
+    this.listeners = this.listeners.filter((item) => {
+      const matched =
+        item.method === method &&
+        item.callback === callback &&
+        (context === undefined || item.context === context)
+      if (matched) {
+        this.self.off(item.method, item.handler, item.context)
+      }
+      return !matched
+    })
   }
-
 }

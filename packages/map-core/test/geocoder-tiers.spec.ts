@@ -122,14 +122,23 @@ describe('geocoder three-tier strategy (amap SearchService)', () => {
     expect(result.address).toContain('长安街')
   })
 
-  it('search is debounced and forwarded to vendor AutoComplete', async () => {
+  it('search is debounced, cancels pending search on empty keyword, and supports per-call callback', async () => {
     const complete = vi.fn()
+    const perCall = vi.fn()
     const service = new SearchService({ complete })
     service.search('人民')
-    service.search('人民广场')
+    service.search('')
+    await vi.advanceTimersByTimeAsync(250)
     expect((service as any).self.search).not.toHaveBeenCalled()
+
+    service.search('人民广场', perCall)
     await vi.advanceTimersByTimeAsync(250)
     expect((service as any).self.search).toHaveBeenCalledTimes(1)
-    expect((service as any).self.search).toHaveBeenCalledWith('人民广场', expect.any(Function))
+    const passedCb = (service as any).self.search.mock.calls[0][1]
+    passedCb('complete', {
+      tips: [{ name: '人民广场', address: '黄浦区', location: { lng: 121.47, lat: 31.23 } }],
+    })
+    expect(perCall).toHaveBeenCalledTimes(1)
+    expect(complete).not.toHaveBeenCalled()
   })
 })

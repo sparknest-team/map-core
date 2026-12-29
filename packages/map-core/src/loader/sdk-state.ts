@@ -1,40 +1,83 @@
+import { clearVendorNamespaces } from '../map/vendor-ns'
+import type { VendorId } from '../types'
+
 /**
- * SDK 加载状态机：模块级单例真相 + 订阅广播（visgl 模式）。
- * 厂商 SDK 一个 runtime 只能加载一次，状态全局共享。
+ * SDK 加载状态机：按 VendorId 独立维护各厂商加载状态 + 订阅广播。
+ * 同页面多厂商并存时互不覆盖。
  */
 export type SdkStatus = 'not-loaded' | 'loading' | 'loaded' | 'failed'
 
 export interface SdkState {
   status: SdkStatus
-  vendor?: string
+  vendor?: VendorId
   error?: Error
 }
 
-let state: SdkState = { status: 'not-loaded' }
+const vendorStates = new Map<VendorId, SdkState>()
+let latestState: SdkState = { status: 'not-loaded' }
 const listeners = new Set<(state: SdkState) => void>()
 
-export function getSdkState(): SdkState {
-  return state
+/**
+ * 查询 SDK 加载状态：
+ * - 传入 `vendor` 时返回该厂商的独立状态（多厂商并存推荐用法）；
+ * - 不传时返回最近一次变更的状态。
+ */
+export function getSdkState(vendor?: VendorId): SdkState {
+  if (vendor) {
+    return vendorStates.get(vendor) ?? { status: 'not-loaded', vendor }
+  }
+  return latestState
 }
 
-/** 订阅状态变化，返回取消订阅函数 */
-export function onSdkStatusChange(cb: (state: SdkState) => void): () => void {
-  listeners.add(cb)
+/** 返回所有已记录厂商的状态快照。 */
+export function getAllSdkStates(): Partial<Record<VendorId, SdkState>> {
+  const snapshot: Partial<Record<VendorId, SdkState>> = {}
+  for (const [v, s] of vendorStates.entries()) {
+    snapshot[v] = s
+  }
+  return snapshot
+}
+
+/** 订阅状态变化（可选按 `vendor` 过滤），返回取消订阅函数。 */
+export function onSdkStatusChange(
+  cb: (state: SdkState) => void,
+  vendor?: VendorId,
+): () => void {
+  const listener = vendor
+    ? (s: SdkState) => {
+        if (s.vendor === vendor) cb(s)
+      }
+    : cb
+  listeners.add(listener)
   return () => {
-    listeners.delete(cb)
+    listeners.delete(listener)
   }
 }
 
 export function setSdkStatus(next: SdkState): void {
-  if (next.status === state.status && next.vendor === state.vendor) {
+  const prev = next.vendor ? vendorStates.get(next.vendor) : latestState
+  if (prev && next.status === prev.status && next.vendor === prev.vendor && next.error === prev.error) {
     return
   }
-  state = next
-  listeners.forEach((listener) => listener(state))
+  if (next.vendor) {
+    vendorStates.set(next.vendor, next)
+  }
+  latestState = next
+  listeners.forEach((listener) => listener(next))
 }
 
-/** 测试/热替换逃生口：完全重置状态机 */
-export function resetSdkState(): void {
-  state = { status: 'not-loaded' }
+/** 测试/热替换逃生口：重置单个或全部厂商状态与命名空间注册表。 */
+export function resetSdkState(vendor?: VendorId): void {
+  if (vendor) {
+    vendorStates.delete(vendor)
+    if (latestState.vendor === vendor) {
+      latestState = { status: 'not-loaded' }
+    }
+    clearVendorNamespaces(vendor)
+    return
+  }
+  vendorStates.clear()
+  latestState = { status: 'not-loaded' }
   listeners.clear()
+  clearVendorNamespaces()
 }

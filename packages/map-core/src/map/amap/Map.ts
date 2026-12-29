@@ -1,18 +1,25 @@
 import { getVendorNamespace } from '../vendor-ns'
 import { getBoundsFromPoints } from '../base/bounds'
+import { unwrapVendorLngLat } from '../base/interop'
 import util from './util'
 import LngLat from './LngLat'
 import Pixel from './Pixel'
 import Bounds from './Bounds'
 import Basic from '../base/Basic'
-import type { IMap } from '../interface'
-import type { IMapAdapter } from '../interface'
+import type { ILngLat, IMap, IMapAdapter } from '../interface'
+
+interface AmapListenerRecord {
+  method: string
+  eventName: string
+  callback: (e?: any) => void
+  context: any
+  handler: (e?: any) => void
+}
 
 export default class Map extends Basic implements IMap {
-  /**
-   * 对于参数类型 number 和 boolean 的值的存在和不存在的判断，需要通过比对值是否为undefined
-   * @param adapter
-   */
+  public readonly vendor = 'amap' as const
+  private listeners: AmapListenerRecord[] = []
+
   constructor(adapter: IMapAdapter) {
     super()
     const params: any = {
@@ -29,7 +36,7 @@ export default class Map extends Basic implements IMap {
       params.zoom = adapter.zoom
     }
     if (adapter.center) {
-      params.center = adapter.center.getOrg()
+      params.center = unwrapVendorLngLat(adapter.center, 'amap', LngLat)
     }
     if (this.isExist(adapter.dragEnable)) {
       params.dragEnable = adapter.dragEnable
@@ -44,26 +51,22 @@ export default class Map extends Basic implements IMap {
       if (this.isExist(adapter.doubleClickZoom)) {
         params.doubleClickZoom = adapter.doubleClickZoom
       }
-    } else if (this.isExist(adapter.zoomEnable)) {
+    } else {
       params.zoomEnable = adapter.zoomEnable
       params.touchZoom = adapter.zoomEnable
       params.scrollwheel = adapter.zoomEnable
-      params.doubleClickZoom = !adapter.zoomEnable
+      params.doubleClickZoom = Boolean(adapter.zoomEnable)
     }
 
     if (typeof adapter.container === 'string') {
       const dom = document.getElementById(adapter.container)
-      if (dom) {
-        dom.className += ' nexivo-map-wrapper'
-      }
+      dom?.classList.add('sparknest-map-wrapper')
     } else if (adapter.container instanceof HTMLElement) {
-      if (adapter.container && adapter.container.tagName) {
-        adapter.container.className += ' nexivo-map-wrapper'
-      }
+      adapter.container.classList.add('sparknest-map-wrapper')
     }
 
     this.self = new (getVendorNamespace('amap').Map)(adapter.container, params)
-    if (params.zoomControl && params.zoomEnable) {
+    if (adapter.zoomControl && params.zoomEnable) {
       const toolBar = new (getVendorNamespace('amap').ToolBar)({
         visible: true,
         ruler: adapter.zoomControl || false,
@@ -91,35 +94,44 @@ export default class Map extends Basic implements IMap {
   }
 
   public on(method: string, callback: (e?: any) => void, context: any) {
+    let eventName = ''
+    let handler: (e?: any) => void = callback
     if (method === 'tilesloaded') {
-      this.self.on('complete', callback, context)
-    }
-    if (method === 'zoomend') {
-      this.self.on('zoomend', callback, context)
-    }
-    if (method === 'moveend') {
-      this.self.on('mapmove', callback, context)
-    }
-    if (method === 'click') {
-      this.self.on('click', (e: any) => {
+      eventName = 'complete'
+    } else if (method === 'zoomend') {
+      eventName = 'zoomend'
+    } else if (method === 'moveend') {
+      eventName = 'mapmove'
+    } else if (method === 'click') {
+      eventName = 'click'
+      handler = (e: any) => {
         callback.apply(context, [{ lngLat: new LngLat(e.lnglat.getLng(), e.lnglat.getLat()) }] as any)
-      }, context)
+      }
     }
+    if (!eventName) return
+    this.self.on(eventName, handler, context)
+    this.listeners.push({ method, eventName, callback, context, handler })
   }
 
   public off(method: string, callback: (e?: any) => void, context: any) {
-    if (method === 'tilesloaded') {
-      this.self.off('complete', callback, context)
+    this.listeners = this.listeners.filter((item) => {
+      const matched =
+        item.method === method &&
+        item.callback === callback &&
+        (context === undefined || item.context === context)
+      if (matched) {
+        this.self.off(item.eventName, item.handler, item.context)
+      }
+      return !matched
+    })
+  }
+
+  public destroy() {
+    for (const item of this.listeners) {
+      this.self.off?.(item.eventName, item.handler, item.context)
     }
-    if (method === 'zoomend') {
-      this.self.off('zoomend', callback, context)
-    }
-    if (method === 'moveend') {
-      this.self.off('moveend', callback, context)
-    }
-    if (method === 'click') {
-      this.self.off('click', callback, context)
-    }
+    this.listeners = []
+    this.self.destroy?.()
   }
 
   public clearMap() {
@@ -127,7 +139,7 @@ export default class Map extends Basic implements IMap {
   }
 
   public clearInfoWindow() {
-    this.self.clearInfoWindow(arguments)
+    this.self.clearInfoWindow()
   }
 
   public getZoom() {
@@ -138,9 +150,8 @@ export default class Map extends Basic implements IMap {
     this.self.setZoom(level)
   }
 
-  public setCenter(lngLat: LngLat) {
-    lngLat = lngLat.getOrg()
-    this.self.setCenter(lngLat)
+  public setCenter(lngLat: ILngLat) {
+    this.self.setCenter(unwrapVendorLngLat(lngLat, 'amap', LngLat))
   }
 
   public getCenter() {
@@ -165,44 +176,35 @@ export default class Map extends Basic implements IMap {
   }
 
   public geocoder(lngLat: LngLat) {
-    if (lngLat instanceof LngLat) {
-      lngLat = lngLat.getOrg()
-    }
+    const target = lngLat instanceof LngLat ? lngLat.getOrg() : lngLat
     return new Promise((resolve, reject) => {
       const geocoder = new (getVendorNamespace('amap').Geocoder)({
         radius: 1000,
       })
-      geocoder.getAddress(lngLat, (status: any, result: any) => {
+      geocoder.getAddress(target, (status: any, result: any) => {
         if (status === 'complete' && result.info === 'OK') {
-          const data = {
-            address: undefined,
-            addressComponent: {
-              city: null,
-              country: null,
-              province: null,
-              district: null,
-              street: null,
-              streetNumber: null,
-            },
-          }
-          data.address = result.regeocode.formattedAddress
-          data.addressComponent = {
-            country: null,
-            province: result.regeocode.addressComponent.province,
-            city: result.regeocode.addressComponent.city,
-            district: result.regeocode.addressComponent.district,
-            street: result.regeocode.addressComponent.street,
-            streetNumber: result.regeocode.addressComponent.streetNumber,
-          }
-          if (data.addressComponent.city === '') { // 直辖市和县级市的时候 city 可能为空
-            const prefix = result.regeocode.addressComponent.adcode.substring(0, 2)
+          const component = result.regeocode.addressComponent
+          let city = component.city
+          if (city === '') {
+            // 直辖市和县级市的时候 city 可能为空
+            const prefix = component.adcode.substring(0, 2)
             if (prefix === '11' || prefix === '12' || prefix === '31' || prefix === '50') {
-              data.addressComponent.city = data.addressComponent.province
+              city = component.province
             } else {
-              data.addressComponent.city = data.addressComponent.district
+              city = component.district
             }
           }
-          resolve(data)
+          resolve({
+            address: result.regeocode.formattedAddress,
+            addressComponent: {
+              country: null,
+              province: component.province,
+              city,
+              district: component.district,
+              street: component.street,
+              streetNumber: component.streetNumber,
+            },
+          })
         } else {
           reject(new Error('geocoder error'))
         }

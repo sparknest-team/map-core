@@ -1,6 +1,6 @@
 {
-  "name": "@nexivo/map-core",
-  "version": "0.2.0-beta.1",
+  "name": "@sparknest/map-core",
+  "version": "0.1.0",
   "description": "Vendor-neutral map SDK core: unified adapters for AMap, QQ Map, Google Maps and Baidu MapGL. Zero secrets, zero runtime dependencies — keys and endpoints are injected by consumers.",
   "keywords": [
     "map",
@@ -11,10 +11,10 @@
     "geocoder",
     "adapter"
   ],
-  "license": "UNLICENSED",
+  "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/loca-spirit/nexivo-sdk.git",
+    "url": "git+https://github.com/sparknest-team/map-core.git",
     "directory": "packages/map-core"
   },
   "type": "module",
@@ -24,17 +24,25 @@
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     },
-    "./style": "./dist/index.css"
+    "./style": "./dist/index.css",
+    "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
+    "prepack": "pnpm build",
     "build": "tsup && pnpm build:css",
     "build:css": "sass --no-source-map src/style/index.scss dist/index.css",
     "test": "vitest run",
@@ -44,7 +52,8 @@
     "node": ">=18"
   },
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   },
   "devDependencies": {
     "happy-dom": "^15.11.7",

@@ -30,15 +30,27 @@ describe('MapEventBridge', () => {
     expect(map.off).toHaveBeenCalled()
   })
 
-  it('dedupes identical listener subscriptions', () => {
+  it('dedupes identical listener subscriptions on the same event while allowing shared listeners across different events', () => {
     const map = makeFakeMap()
     const bridge = createEventBridge(map)
     const cb = vi.fn()
+    const subClick1 = bridge.subscribe('click', cb)
     bridge.subscribe('click', cb)
-    bridge.subscribe('click', cb)
+    const subMove = bridge.subscribe('moveend', cb)
+
     map.emit('click', 1)
-    expect(cb).toHaveBeenCalledTimes(1)
-    expect(map.on).toHaveBeenCalledTimes(1)
+    map.emit('moveend', 2)
+    expect(cb).toHaveBeenCalledTimes(2)
+    expect(map.on).toHaveBeenCalledTimes(2)
+
+    subClick1.unsubscribe()
+    map.emit('click', 3)
+    map.emit('moveend', 4)
+    expect(cb).toHaveBeenCalledTimes(3)
+
+    subMove.unsubscribe()
+    map.emit('moveend', 5)
+    expect(cb).toHaveBeenCalledTimes(3)
   })
 
   it('once(event) resolves with payload on first emit', async () => {

@@ -1,4 +1,4 @@
-.nexivo-info-window {
+.sparknest-info-window {
   position: absolute;
   background: #fff;
   overflow: visible;
@@ -33,7 +33,7 @@ $arrow-width-after: 6px;
   }
 }
 
-.nexivo-info-window.BC {
+.sparknest-info-window.BC {
   @include arrow-bc;
 }
 
@@ -58,6 +58,6 @@ $arrow-width-after: 6px;
   }
 }
 
-.nexivo-info-window.BL {
+.sparknest-info-window.BL {
   @include arrow-bl;
 }

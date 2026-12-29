@@ -3,21 +3,23 @@
  * - 状态机单飞：并发调用共享同一加载；loaded 后零开销返回；订阅广播（onSdkStatusChange）
  * - 指数退避重试：script 失败按 500ms × 2^n 退避，默认最多重试 3 次；
  *   失败后的下一次调用自动重置自愈（js-api-loader v1 模式）
- * - 参数漂移守卫：同一 runtime 二次以不同配置加载时 warn 并以首次为准
- * - Trusted Types：策略名 @nexivo/map-core，不支持/CSP 拦截时降级直赋
+ * - 按厂商独立的参数漂移守卫：同一厂商二次以不同配置加载时 warn 并以首次为准，多厂商并存互不干扰
+ * - Trusted Types：策略名 @sparknest/map-core，不支持/CSP 拦截时降级直赋
  * - nonce 三级回退：显式传入 → 页面已有 script[nonce] → 空串
  * - 失败即移除 script 标签，保证重试可重新注入
  * - 宿主预加载兼容：厂商全局已就绪时复用，自身 script 失败不视为致命
  */
 import { MapConfigError, MapLoadError, MapLoadTimeoutError } from '../errors'
 import {
+  getVendorNamespace,
+  getVendorSignature,
   hasVendorNamespace,
   setVendorNamespace,
   type VendorNamespace,
 } from '../map/vendor-ns'
 import { OverlayInfoWindow } from '../map/qqmap/custom/OverlayInfoWindow'
 import type { VendorId } from '../types'
-import { DEFAULT_AMAP_PLUGINS, VENDOR_META } from './vendors'
+import { DEFAULT_AMAP_PLUGINS, getVendorSdkCallbackName, VENDOR_META } from './vendors'
 import { setSdkStatus } from './sdk-state'
 
 export interface LoadVendorSdkOptions {
@@ -46,15 +48,13 @@ interface LoadRequest {
 }
 
 const inflight = new Map<VendorId, Promise<VendorNamespace>>()
-/** 首次成功加载时的参数签名（漂移检测基准） */
-let loadedSignature: string | undefined
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const g = () => globalThis as unknown as Record<string, any>
 
 // ---- Trusted Types：带包名前缀的策略，三段降级 ----
-const TT_POLICY_NAME = '@nexivo/map-core'
+const TT_POLICY_NAME = '@sparknest/map-core'
 let ttPolicy: { createScriptURL: (url: string) => string } | undefined
 function getTrustedTypesPolicy(): { createScriptURL: (url: string) => string } {
   if (ttPolicy) return ttPolicy
@@ -79,12 +79,29 @@ function resolveNonce(explicit?: string): string {
   return (document.querySelector('script[nonce]') as HTMLScriptElement | null)?.nonce ?? ''
 }
 
+function buildSignature(vendor: VendorId, key: string, options: LoadVendorSdkOptions): string {
+  return JSON.stringify([
+    vendor,
+    key,
+    options.url ?? '',
+    options.securityJsCode ?? '',
+    options.plugins ?? [],
+  ])
+}
+
 export function loadVendorSdk(
   vendor: VendorId,
   key: string,
   options: LoadVendorSdkOptions = {},
 ): Promise<VendorNamespace> {
+  const signature = buildSignature(vendor, key, options)
   if (hasVendorNamespace(vendor)) {
+    const prevSig = getVendorSignature(vendor)
+    if (prevSig && prevSig !== signature) {
+      console.warn(
+        `[map-core] "${vendor}" SDK was already loaded with different options; the new options are ignored. Reload the page to apply them.`,
+      )
+    }
     return Promise.resolve(getVendorNamespaceSafe(vendor))
   }
   const pending = inflight.get(vendor)
@@ -93,7 +110,7 @@ export function loadVendorSdk(
   const request: LoadRequest = {
     vendor,
     key,
-    signature: JSON.stringify([vendor, key, options.url ?? '', options.securityJsCode ?? '', options.plugins ?? []]),
+    signature,
     options,
   }
   const task = runLoad(request).finally(() => {
@@ -104,29 +121,29 @@ export function loadVendorSdk(
 }
 
 function getVendorNamespaceSafe(vendor: VendorId): VendorNamespace {
-  // registry 命中时必然已注册；防御性兜底
-  const meta = VENDOR_META[vendor]
-  return meta.getNamespace()
+  return getVendorNamespace(vendor)
 }
 
 async function runLoad(request: LoadRequest): Promise<VendorNamespace> {
   const { vendor, key, signature, options } = request
   if (!key || typeof key !== 'string') {
-    throw new MapConfigError(`vendor "${vendor}" requires a non-empty access key`)
+    const err = new MapConfigError(`vendor "${vendor}" requires a non-empty access key`)
+    setSdkStatus({ status: 'failed', vendor, error: err })
+    throw err
   }
-  // 参数漂移守卫：一个 runtime 只认第一次的加载参数
-  if (loadedSignature && loadedSignature !== signature) {
+  const prevSig = getVendorSignature(vendor)
+  if (prevSig && prevSig !== signature) {
     console.warn(
-      `[map-core] vendor SDK was loaded with different options; the new options are ignored. Reload the page to apply them.`,
+      `[map-core] "${vendor}" SDK was already loaded with different options; the new options are ignored. Reload the page to apply them.`,
     )
   }
   const retries = options.retries ?? 3
   const timeoutMs = options.timeoutMs ?? 10_000
   let lastError: Error | undefined
+  setSdkStatus({ status: 'loading', vendor })
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const ns = await attemptLoad(vendor, key, options, timeoutMs)
-      loadedSignature = signature
+      const ns = await attemptLoad(vendor, key, options, timeoutMs, signature)
       setSdkStatus({ status: 'loaded', vendor })
       return ns
     } catch (error) {
@@ -154,6 +171,7 @@ async function attemptLoad(
   key: string,
   options: LoadVendorSdkOptions,
   timeoutMs: number,
+  signature: string,
 ): Promise<VendorNamespace> {
   if (typeof document === 'undefined') {
     throw new MapLoadError(vendor, '', 'SDK loading requires a browser environment (document is unavailable)')
@@ -163,9 +181,15 @@ async function attemptLoad(
     w._AMapSecurityConfig = { ...w._AMapSecurityConfig, securityJsCode: options.securityJsCode }
   }
 
+  // 预注册异步加载全局回调，避免 qqmap/google/bmapgl 动态注入时因全局回调未定义报错
+  const cbName = getVendorSdkCallbackName(vendor)
+  if (cbName && typeof g()[cbName] !== 'function') {
+    g()[cbName] = () => {}
+  }
+
   const meta = VENDOR_META[vendor]
   const url = options.url ?? meta.buildSdkUrl(key, { plugins: options.plugins })
-  const scriptId = `nexivo-map-sdk-${vendor}`
+  const scriptId = `sparknest-map-sdk-${vendor}`
   let scriptError = false
 
   // 厂商全局已就绪（宿主自行预加载）或 script 已存在时，不再重复注入
@@ -218,7 +242,7 @@ async function attemptLoad(
   }
 
   const ns = meta.getNamespace()
-  setVendorNamespace(vendor, ns)
+  setVendorNamespace(vendor, ns, signature)
   return ns
 }
 

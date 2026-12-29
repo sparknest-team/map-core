@@ -1,9 +1,9 @@
 /**
- * @nexivo/map-core 公共入口。
+ * @sparknest/map-core 公共入口。
  *
  * 快速上手：
  * ```ts
- * import { createMapContext } from '@nexivo/map-core'
+ * import { createMapContext } from '@sparknest/map-core'
  *
  * const ctx = await createMapContext({ vendor: 'amap', key: AMAP_KEY })
  * const map = new ctx.Map({ zoom: 15, center: new ctx.LngLat(116.307, 39.984), container: el })
@@ -18,7 +18,7 @@
 
 // context
 export { createMapContext } from './context/create-map-context'
-export type { MapContext } from './context/create-map-context'
+export type { MapContext, MapContextBase, PolygonSupportedVendor } from './context/create-map-context'
 export type { MapCoreConfig, MapLoaderOptions } from './context/config'
 
 // loader（高级用法：脱离 context 单独加载 SDK）
@@ -26,8 +26,8 @@ export { loadVendorSdk } from './loader/load-vendor-sdk'
 export type { LoadVendorSdkOptions } from './loader/load-vendor-sdk'
 export { DEFAULT_AMAP_PLUGINS, VENDOR_META } from './loader/vendors'
 export type { VendorMeta } from './loader/vendors'
-// SDK 状态机（P1：可观测性）
-export { getSdkState, onSdkStatusChange, resetSdkState } from './loader/sdk-state'
+// SDK 状态机（P1：可观测性，支持按 vendor 查询/订阅）
+export { getSdkState, getAllSdkStates, onSdkStatusChange, resetSdkState } from './loader/sdk-state'
 export type { SdkStatus, SdkState } from './loader/sdk-state'
 
 // 事件协议（P1：on→Subscription / once→Promise）
@@ -65,4 +65,7 @@ export {
 
 export type { VendorId } from './types'
 
-export const VERSION = '0.1.0-beta.1'
+declare const __MAP_CORE_VERSION__: string | undefined
+
+export const VERSION: string =
+  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '0.1.0'

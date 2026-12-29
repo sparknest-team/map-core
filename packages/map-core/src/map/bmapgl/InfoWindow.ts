@@ -8,24 +8,29 @@ import Offset from './Offset'
 
 export default class InfoWindow extends Basic implements IInfoWindow {
   private autoAdjust: boolean = false
-  private map!: Map
-  private position!: LngLat
+  private arrowOrientation: string = ''
+  private map?: Map
+  private position?: LngLat
 
   constructor(adapter: InfoWindowAdapter) {
     super()
+    if (adapter.arrowOrientation) {
+      this.arrowOrientation = adapter.arrowOrientation
+    }
     this.self = new (getVendorNamespace('bmapgl').InfoWindow)(adapter.content, this.getDefault(adapter))
-    if (adapter.position) {
+    if (adapter.position && this.map) {
       this.open()
     }
   }
 
   public open(): void {
-    this.map.getOrg().openInfoWindow(this.self, this.position.getOrg())
-    this.self.open()
+    if (this.map && this.position) {
+      this.map.getOrg().openInfoWindow(this.self, this.position.getOrg())
+    }
   }
 
   public close(): void {
-    this.map.getOrg().closeInfoWindow()
+    this.map?.getOrg().closeInfoWindow()
   }
 
   public getContent(): string {
@@ -33,7 +38,7 @@ export default class InfoWindow extends Basic implements IInfoWindow {
   }
 
   public setContent(content: string | any): void {
-    this.self.getContent(content)
+    this.self.setContent(content)
   }
 
   public setPosition(lngLat: LngLat): void {
@@ -41,10 +46,11 @@ export default class InfoWindow extends Basic implements IInfoWindow {
   }
 
   public getPosition(): LngLat {
-    return this.position
+    return this.position as LngLat
   }
 
   public setMap(map: Map | null): void {
+    this.map = map ?? undefined
     if (map) {
       this.open()
     } else {
@@ -52,21 +58,19 @@ export default class InfoWindow extends Basic implements IInfoWindow {
     }
   }
 
-  public getArrowOrientation() {
-    throw new Error('implements it')
-    return this.self.getArrowOrientation()
+  public getArrowOrientation(): string {
+    return this.arrowOrientation
   }
 
   public setAutoAdjust(autoAdjust: boolean) {
-    throw new Error('implements it')
+    this.autoAdjust = autoAdjust
   }
 
   public getAutoAdjust() {
-    throw new Error('implements it')
-    return true
+    return this.autoAdjust
   }
 
-  public setOffset(offset: Offset) {
+  public setOffset(_offset: Offset) {
     throw new Error('implements it')
   }
 
@@ -77,10 +81,6 @@ export default class InfoWindow extends Basic implements IInfoWindow {
       enableAutoPan: false,
       enableCloseOnClick: false,
       autoAdjust: adapter.autoAdjust || this.autoAdjust,
-    }
-    if (adapter.arrowOrientation) {
-      // TODO:
-      // params.arrowOrientation = adapter.arrowOrientation;
     }
     if (adapter.offset) {
       params.offset = adapter.offset.getOrg()

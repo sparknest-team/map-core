@@ -5,7 +5,8 @@
  *   name/address/坐标（需要构造时传入 map）；
  * - 逆地理不支持厂商直连（Google WebService 需服务端调用），仅 handler/endpoint 两级。
  */
-import type { IGeocoder, ISearchService } from '../interface/ISearchService'
+import { MapConfigError } from '../../errors'
+import type { ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
 import type { SearchServiceOptions } from '../base/SearchServiceBasic'
 import SearchServiceBasic from '../base/SearchServiceBasic'
 import { PoiInfo } from '../base/PoiInfo'
@@ -34,10 +35,15 @@ export default class SearchService extends SearchServiceBasic implements ISearch
     fun: (result: SearchResult<PoiInfo>, status: string) => void,
   ) => {
     const getPlaceDetail = (placeId: string) => {
+      if (!this.map) {
+        return Promise.reject(
+          new MapConfigError('[map-core] google updatePlaceDetail requires `map` in SearchService options'),
+        )
+      }
       return new Promise<PoiInfo>((resolve) => {
         const result = new PoiInfo()
         const service = new (getVendorNamespace('google').places.PlacesService)(
-          this.map?.getOrg(),
+          this.map!.getOrg(),
         )
         service.getDetails(
           {
@@ -91,11 +97,15 @@ export default class SearchService extends SearchServiceBasic implements ISearch
     }
   }
 
-  public search(keyword: string): void {
+  public search(keyword: string, complete?: SearchCompleteCallback): void {
     this.keyword = keyword
-    if (!keyword) return
+    if (!keyword) {
+      this.cancelPendingSearch()
+      return
+    }
+    const cb = complete ? this.completeProxy(complete) : this.complete
     this.scheduleSearch(() => {
-      ;(this.self as any).getPlacePredictions({ input: keyword }, this.complete)
+      ;(this.self as any).getPlacePredictions({ input: keyword }, cb)
     })
   }
 

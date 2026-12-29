@@ -34,7 +34,7 @@ describe('loadVendorSdk', () => {
       const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50, retries: 0 })
       const never2 = loadVendorSdk('qqmap', 'K1', { timeoutMs: 50, retries: 0 })
       await Promise.allSettled([never, never2])
-      const scripts = created.filter((el) => el.id === 'nexivo-map-sdk-qqmap')
+      const scripts = created.filter((el) => el.id === 'sparknest-map-sdk-qqmap')
       expect(scripts).toHaveLength(1)
     } finally {
       spy.mockRestore()
@@ -52,11 +52,12 @@ describe('loadVendorSdk', () => {
     try {
       const never = loadVendorSdk("qqmap", "MY-KEY", { timeoutMs: 30, retries: 0 })
       await expect(never).rejects.toBeInstanceOf(MapLoadError)
-      const script = created.find((el) => el.id === 'nexivo-map-sdk-qqmap') as HTMLScriptElement
+      const script = created.find((el) => el.id === 'sparknest-map-sdk-qqmap') as HTMLScriptElement
       expect(script?.src).toContain('https://map.qq.com/api/js?v=2.exp')
       expect(script?.src).toContain('key=MY-KEY')
+      expect(typeof (globalThis as any).__sparknest_map_cb_qqmap).toBe('function')
       // 失败后标签应已移除，重试可重新注入
-      expect(document.getElementById('nexivo-map-sdk-qqmap')).toBeNull()
+      expect(document.getElementById('sparknest-map-sdk-qqmap')).toBeNull()
     } finally {
       spy.mockRestore()
     }
@@ -70,7 +71,7 @@ describe('loadVendorSdk', () => {
     // 已注册后再次调用直接复用，不再注入 script
     const again = await loadVendorSdk('qqmap', 'MY-KEY')
     expect(again).toBe(ns)
-    expect(document.querySelectorAll('script#nexivo-map-sdk-qqmap')).toHaveLength(0)
+    expect(document.querySelectorAll('script#sparknest-map-sdk-qqmap')).toHaveLength(0)
   })
 
   it('rejects with MapLoadTimeoutError when the SDK never becomes ready', async () => {
@@ -113,12 +114,34 @@ describe('loadVendorSdk', () => {
       })
       await expect(never).rejects.toBeInstanceOf(MapLoadError)
       expect((window as any)._AMapSecurityConfig?.securityJsCode).toBe('SEC')
-      const script = created.find((el) => el.id === 'nexivo-map-sdk-amap') as HTMLScriptElement
+      const script = created.find((el) => el.id === 'sparknest-map-sdk-amap') as HTMLScriptElement
       expect(script?.src).toContain('https://webapi.amap.com/maps?v=2.0')
       expect(script?.src).toContain('key=MY-KEY')
       expect(script?.src).toContain('plugin=AMap.Geocoder')
     } finally {
       spy.mockRestore()
+    }
+  })
+
+  it('allows multi-vendor coexistence without false drift warning, but warns on same-vendor option drift', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      g().qq = { maps: { Map: class {} } }
+      g().AMap = {
+        Map: class {},
+        Geocoder: class {},
+        AutoComplete: class {},
+        PlaceSearch: class {},
+        ToolBar: class {},
+      }
+      await loadVendorSdk('qqmap', 'QQ-KEY')
+      await loadVendorSdk('amap', 'AMAP-KEY')
+      expect(warnSpy).not.toHaveBeenCalled()
+
+      await loadVendorSdk('qqmap', 'QQ-DIFFERENT-KEY')
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      warnSpy.mockRestore()
     }
   })
 })
@@ -132,8 +155,7 @@ describe('sdk state machine', () => {
     try {
       const never = loadVendorSdk('qqmap', 'K1', { timeoutMs: 30, retries: 0 })
       await expect(never).rejects.toBeInstanceOf(MapLoadError)
-      // 状态机广播了失败终态（loading 广播发生在 attempt 开始时或退避前）
-      expect(states[states.length - 1]).toBe('failed')
+      expect(states).toEqual(['loading', 'failed'])
     } finally {
       off()
       resetSdkState()

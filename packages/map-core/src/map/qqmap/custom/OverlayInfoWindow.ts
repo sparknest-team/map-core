@@ -52,7 +52,7 @@ export const OverlayInfoWindow: any = {
     this.adapter.arrowOrientation = this.adapter.arrowOrientation || 'BC'
     this.contentWrapper = document.createElement('div')
     const contentWrapper = this.contentWrapper
-    this.contentWrapper.className = 'nexivo-info-window ' + this.adapter.arrowOrientation
+    this.contentWrapper.className = 'sparknest-info-window ' + this.adapter.arrowOrientation
     updateDom(this.contentWrapper, this.adapter.content)
     if (!this.adapter.open) {
       this.contentWrapper.style.display = 'none'

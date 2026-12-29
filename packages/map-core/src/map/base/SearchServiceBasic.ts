@@ -210,10 +210,18 @@ export default abstract class SearchServiceBasic extends Basic {
     }
   }
 
+  /** 取消未决的防抖搜索定时器（如关键词被清空时防止旧请求回写）。 */
+  protected cancelPendingSearch(): void {
+    if (this.searchTimer) {
+      clearTimeout(this.searchTimer)
+      this.searchTimer = undefined
+    }
+  }
+
   /** 关键词搜索防抖触发器，子类 search() 复用。 */
   protected scheduleSearch(run: () => void): void {
     if (this.disposed) return
-    if (this.searchTimer) clearTimeout(this.searchTimer)
+    this.cancelPendingSearch()
     this.searchTimer = setTimeout(() => {
       this.searchTimer = undefined
       if (!this.disposed) run()

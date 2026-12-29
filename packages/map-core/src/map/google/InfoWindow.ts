@@ -8,20 +8,28 @@ import Map from './Map'
 import util from './util'
 
 export default class InfoWindow extends Basic implements IInfoWindow {
-  private map!: Map
+  private map?: Map
   private autoAdjust: boolean = false
+  private arrowOrientation: string = ''
 
   constructor(adapter: InfoWindowAdapter) {
     super()
+    if (adapter.arrowOrientation) {
+      this.arrowOrientation = adapter.arrowOrientation
+    }
     this.self = new (getVendorNamespace('google').InfoWindow)(this.getDefault(adapter))
     if (adapter.position) {
       this.self.setPosition(adapter.position.getOrg())
-      this.self.open(this.map.getOrg())
+      if (this.map) {
+        this.self.open(this.map.getOrg())
+      }
     }
   }
 
   public open(): void {
-    this.self.open(this.map.getOrg())
+    if (this.map) {
+      this.self.open(this.map.getOrg())
+    }
   }
 
   public close(): void {
@@ -33,7 +41,7 @@ export default class InfoWindow extends Basic implements IInfoWindow {
   }
 
   public setContent(content: string | any): void {
-    this.self.getContent(content)
+    this.self.setContent(content)
   }
 
   public setPosition(lngLat: LngLat): void {
@@ -45,41 +53,34 @@ export default class InfoWindow extends Basic implements IInfoWindow {
   }
 
   public setMap(map: Map | null): void {
+    this.map = map ?? undefined
     if (map) {
-      this.self.setMap(map.getOrg())
+      this.self.setMap?.(map.getOrg())
     } else {
-      this.self.setMap(null)
+      this.close()
     }
   }
 
-  public getArrowOrientation() {
-    throw new Error('implements it')
-    return this.self.getArrowOrientation()
+  public getArrowOrientation(): string {
+    return this.arrowOrientation
   }
 
   public setAutoAdjust(autoAdjust: boolean) {
-    throw new Error('implements it')
+    this.autoAdjust = autoAdjust
   }
 
   public getAutoAdjust() {
-    throw new Error('implements it')
-    return true
+    return this.autoAdjust
   }
 
   public setOffset(offset: Offset) {
-    this.self.setOffset(offset.getOrg())
+    this.self.setOptions?.({ pixelOffset: offset.getOrg() })
   }
 
   private getDefault(adapter: InfoWindowAdapter): InfoWindowAdapter {
-    const params: any = {
-      // autoMove: adapter.autoAdjust || this.autoAdjust,
-    }
-    if (adapter.arrowOrientation) {
-      // TODO:
-      // params.arrowOrientation = adapter.arrowOrientation;
-    }
+    const params: any = {}
     if (adapter.offset) {
-      // params.offset = adapter.offset.getOrg()
+      params.pixelOffset = adapter.offset.getOrg()
     }
     if (adapter.content) {
       params.content = adapter.content

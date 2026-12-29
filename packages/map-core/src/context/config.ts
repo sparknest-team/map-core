@@ -1,4 +1,5 @@
 import type { RequestAdapter } from '../request/adapter'
+import type { VendorId } from '../types'
 
 /** SDK 加载策略。 */
 export interface MapLoaderOptions {
@@ -12,9 +13,9 @@ export interface MapLoaderOptions {
  * 创建 MapContext 的全部配置。
  * 密钥与内部端点一律由使用方注入，包内不携带任何默认值。
  */
-export interface MapCoreConfig {
+export interface MapCoreConfig<V extends VendorId = VendorId> {
   /** 地图厂商 */
-  vendor: 'amap' | 'qqmap' | 'google' | 'bmapgl'
+  vendor: V
   /** 厂商 JSAPI key（必填）。注意：浏览器端 key 天然可见，务必在厂商后台配置域名白名单 */
   key: string
   /** 完整覆盖 SDK 地址（默认按厂商公开模板拼接） */
