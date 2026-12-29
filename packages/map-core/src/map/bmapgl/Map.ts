@@ -8,15 +8,22 @@ import type { IMap, IMapAdapter } from '../interface'
 import Basic from '../base/Basic'
 import { bd09ToGcj02, gcj02ToBd09 } from '../base/location'
 
+interface BmapListenerRecord {
+  method: string
+  eventName: string
+  callback: (e?: any) => void
+  context: any
+  handler: (e?: any) => void
+}
+
 export default class Map extends Basic implements IMap {
+  public readonly vendor = 'bmapgl' as const
   static get defaultAdapter() {
     return {}
   }
 
-  /**
-   * 对于参数类型 number 和 boolean 的值的存在和不存在的判断，需要通过比对值是否为undefined
-   * @param adapter
-   */
+  private listeners: BmapListenerRecord[] = []
+
   constructor(adapter: IMapAdapter) {
     super()
     const params: any = {
@@ -25,39 +32,38 @@ export default class Map extends Basic implements IMap {
     }
     if (typeof adapter.container === 'string') {
       const dom = document.getElementById(adapter.container)
-      if (dom) {
-        dom.classList.add('nexivo-map-wrapper')
-      }
+      dom?.classList.add('sparknest-map-wrapper')
     } else if (adapter.container instanceof HTMLElement) {
-      if (adapter.container && adapter.container.tagName) {
-        adapter.container.classList.add('nexivo-map-wrapper')
-      }
+      adapter.container.classList.add('sparknest-map-wrapper')
     }
-    const container = adapter.container
-    this.self = new (getVendorNamespace('bmapgl').Map)(container, params)
+    this.self = new (getVendorNamespace('bmapgl').Map)(adapter.container, params)
     if (adapter.center) {
       const center = adapter.center
       const [lng, lat] = gcj02ToBd09([center.getLng(), center.getLat()])
       // BMapGL 需要调用 centerAndZoom 初始化
-      this.self.centerAndZoom(new LngLat(lng, lat).getOrg(), adapter.zoom || 15)
+      this.self.centerAndZoom(new LngLat(lng, lat).getOrg(), adapter.zoom ?? 15)
     }
-    if (adapter.dragEnable) {
-      this.self.enableDragging()
-    } else {
+    // 默认开启拖拽与滚轮/双击缩放，仅显式传 false 时禁用，与其余厂商行为一致
+    if (adapter.dragEnable === false) {
       this.self.disableDragging()
+    } else {
+      this.self.enableDragging()
     }
     if (adapter.keyboardEnable) {
       this.self.enableKeyboard()
     } else {
       this.self.disableKeyboard()
     }
-    // setZoom
-    if (adapter.zoomEnable) {
+    const enableWheel =
+      this.isExist(adapter.zoomEnable) ? Boolean(adapter.zoomEnable) : adapter.scrollWheelZoom !== false
+    if (enableWheel) {
       this.self.enableScrollWheelZoom()
     } else {
       this.self.disableScrollWheelZoom()
     }
-    if (adapter.doubleClickZoom) {
+    const enableDblClick =
+      this.isExist(adapter.zoomEnable) ? Boolean(adapter.zoomEnable) : adapter.doubleClickZoom !== false
+    if (enableDblClick) {
       this.self.enableDoubleClickZoom()
     } else {
       this.self.disableDoubleClickZoom()
@@ -76,7 +82,6 @@ export default class Map extends Basic implements IMap {
   public addControl(type: string) {
     switch (type) {
       case 'zoom':
-        // 缩放控件默认放置在左上角
         this.self.addControl(new (getVendorNamespace('bmapgl').ZoomControl)({ anchor: 0 }))
         break
       case 'scale':
@@ -88,57 +93,57 @@ export default class Map extends Basic implements IMap {
   }
 
   public on(method: string, callback: (e?: any) => void, context: any) {
-    if (method === 'tilesloaded') {
-      this.self.addEventListener('tilesloaded', () => {
+    let eventName = ''
+    let handler: ((e?: any) => void) | undefined
+    if (method === 'tilesloaded' || method === 'zoomend' || method === 'moveend') {
+      eventName = method
+      handler = () => {
         callback.apply(context)
-      })
-    }
-    if (method === 'zoomend') {
-      this.self.addEventListener('zoomend', () => {
-        callback.apply(context)
-      })
-    }
-    if (method === 'moveend') {
-      this.self.addEventListener('moveend', () => {
-        callback.apply(context)
-      })
-    }
-    if (method === 'click') {
-      this.self.addEventListener('click', (e: any) => {
+      }
+    } else if (method === 'click') {
+      eventName = 'click'
+      handler = (e: any) => {
+        const pt = e?.latlng ?? e?.point
+        const [lng, lat] = pt ? bd09ToGcj02([pt.lng, pt.lat]) : [0, 0]
         callback.apply(context, [
           {
-            lngLat: new LngLat(e.point.lng, e.point.lat)
-          }
+            lngLat: new LngLat(lng, lat),
+          },
         ] as any)
-      })
+      }
     }
+    if (!eventName || !handler) return
+    this.self.addEventListener(eventName, handler)
+    this.listeners.push({ method, eventName, callback, context, handler })
   }
 
   public off(method: string, callback: (e?: any) => void, context: any) {
-    if (method === 'tilesloaded') {
-      this.self.removeEventListener('tilesloaded', callback)
-    }
-    if (method === 'zoomend') {
-      this.self.removeEventListener('zoomend', callback)
-    }
-    if (method === 'moveend') {
-      this.self.removeEventListener('moveend', callback)
-    }
-    if (method === 'click') {
-      this.self.removeEventListener('click', callback)
-    }
+    this.listeners = this.listeners.filter((item) => {
+      const matched =
+        item.method === method &&
+        item.callback === callback &&
+        (context === undefined || item.context === context)
+      if (matched) {
+        this.self.removeEventListener(item.eventName, item.handler)
+      }
+      return !matched
+    })
   }
 
   public clearInfoWindow() {
-    // this.self.clearInfoWindow(arguments)
+    this.self.closeInfoWindow?.()
   }
 
   public clearMap() {
-    this.self.clearMap()
+    this.self.clearOverlays ? this.self.clearOverlays() : this.self.clearMap?.()
   }
 
   public destroy() {
-    this.self.destroy()
+    for (const item of this.listeners) {
+      this.self.removeEventListener?.(item.eventName, item.handler)
+    }
+    this.listeners = []
+    this.self.destroy?.()
   }
 
   public getZoom() {
@@ -166,16 +171,24 @@ export default class Map extends Basic implements IMap {
   }
 
   public getBounds() {
-    throw Error('待实现')
-    const boundsLocal = this.self.getBounds().bounds
-    const southWest = new LngLat(boundsLocal[1].lng, boundsLocal[1].lat)
-    const northEast = new LngLat(boundsLocal[3].lng, boundsLocal[3].lat)
-    return new Bounds(southWest, northEast)
+    const b = this.self.getBounds()
+    const swRaw = b.getSouthWest()
+    const neRaw = b.getNorthEast()
+    const [swLng, swLat] = bd09ToGcj02([swRaw.lng, swRaw.lat])
+    const [neLng, neLat] = bd09ToGcj02([neRaw.lng, neRaw.lat])
+    return new Bounds(new LngLat(swLng, swLat), new LngLat(neLng, neLat))
   }
 
   public setBounds(bounds: Bounds) {
-    // TODO: 待实现
-    this.self.setBounds(bounds.getOrg())
+    const sw = bounds.getSouthWest()
+    const ne = bounds.getNorthEast()
+    const [swLng, swLat] = gcj02ToBd09([sw.getLng(), sw.getLat()])
+    const [neLng, neLat] = gcj02ToBd09([ne.getLng(), ne.getLat()])
+    if (this.self.setViewport) {
+      this.self.setViewport([new LngLat(swLng, swLat).getOrg(), new LngLat(neLng, neLat).getOrg()])
+    } else {
+      this.self.setBounds?.(new Bounds(new LngLat(swLng, swLat), new LngLat(neLng, neLat)).getOrg())
+    }
   }
 
   public getBoundsFromPoints(points: Array<[number, number]>) {
@@ -185,33 +198,25 @@ export default class Map extends Basic implements IMap {
   public geocoder(lngLat: LngLat) {
     return new Promise((resolve, reject) => {
       const geocoder = new (getVendorNamespace('bmapgl').Geocoder)()
-      geocoder.getLocation(lngLat.getOrg(), (result: any) => {
-        if (result.detail) {
-          const data = {
-            address: null,
+      const [bLng, bLat] = gcj02ToBd09([lngLat.getLng(), lngLat.getLat()])
+      geocoder.getLocation(new LngLat(bLng, bLat).getOrg(), (result: any) => {
+        const comp = result?.addressComponents ?? result?.content?.address_detail
+        if (result && (result.address || comp)) {
+          let city = comp?.city ?? null
+          if (city === '') {
+            city = comp?.district ?? null
+          }
+          resolve({
+            address: result.address ?? '',
             addressComponent: {
-              country: null,
-              province: null,
-              city: null,
-              district: null,
-              street: null,
-              streetNumber: null
-            }
-          }
-          data.address = result.address
-          data.addressComponent = {
-            country: null,
-            province: result.addressComponents.province,
-            city: result.addressComponents.city,
-            district: result.addressComponents.district,
-            street: result.addressComponents.street,
-            streetNumber: result.addressComponents.streetNumber
-          }
-          if (result.addressComponents.city === '') {
-            // 县级市的时候 city 可能为空
-            data.addressComponent.city = result.addressComponents.district
-          }
-          resolve(data)
+              country: comp?.country ?? null,
+              province: comp?.province ?? null,
+              city,
+              district: comp?.district ?? null,
+              street: comp?.street ?? null,
+              streetNumber: comp?.streetNumber ?? comp?.street_number ?? null,
+            },
+          })
         } else {
           reject(new Error('geocoder error'))
         }
@@ -221,13 +226,13 @@ export default class Map extends Basic implements IMap {
 
   public fromPixelToLngLat(pixel: Pixel) {
     return util.convertLngLat(
-      this.self.pixelToLngLat(pixel.getOrg(), this.self.getZoom())
+      this.self.pixelToLngLat(pixel.getOrg(), this.self.getZoom()),
     )
   }
 
   public formLngLatToPixel(lngLat: LngLat) {
     return util.convertPixel(
-      this.self.lnglatToPixel(lngLat.getOrg(), this.self.getZoom())
+      this.self.lnglatToPixel(lngLat.getOrg(), this.self.getZoom()),
     )
   }
 }

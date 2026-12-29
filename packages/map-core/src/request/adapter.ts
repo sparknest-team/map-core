@@ -10,6 +10,8 @@
 export interface RequestOptions {
   /** 追加到 URL 的 query 参数 */
   params?: Record<string, unknown>
+  /** POST 请求体（对象自动 JSON 序列化，也可直接传 BodyInit） */
+  body?: unknown
   headers?: Record<string, string>
   timeoutMs?: number
   signal?: AbortSignal

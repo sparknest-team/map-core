@@ -7,97 +7,91 @@ import type { IMap } from '../interface/IMap'
 import type { PolylineAdapter } from './PolylineAdapter'
 
 export default class Polyline extends Basic implements IPolyline {
-  private readonly adapter!: {
-    path: ILngLat[];
-    strokeColor?: string;
-    strokeWeight?: number;
-    strokeDashStyle?: string;
-    map: IMap;
+  private readonly adapter: {
+    path?: any[]
+    strokeColor?: string
+    strokeOpacity?: number
+    strokeWeight?: number
+    strokeDashStyle?: string
+    map?: any
   }
+  private mapRef?: IMap
 
   constructor(adapter: PolylineAdapter) {
     super()
-    if (typeof adapter.strokeColor !== 'undefined' && typeof adapter.strokeOpacity !== 'undefined') {
-      // TODO: strokeColor: new (getVendorNamespace('amap').Color)(0, 0, 0, 0.5),
-      this.adapter.strokeColor = adapter.strokeColor
-    }
-    this.adapter = {} as any
+    this.adapter = {}
     if (adapter.map) {
+      this.mapRef = adapter.map
       this.adapter.map = adapter.map.getOrg()
     }
     if (adapter.path) {
-      const lngLatsTemp = [] as any[]
-      adapter.path.forEach((lngLat: ILngLat) => {
-        lngLatsTemp.push(lngLat.getOrg())
-      })
-      this.adapter.path = lngLatsTemp
+      this.adapter.path = adapter.path.map((lngLat: ILngLat) => lngLat.getOrg())
     }
-    if (adapter.strokeColor) {
+    if (adapter.strokeColor !== undefined) {
       this.adapter.strokeColor = adapter.strokeColor
+    }
+    if (adapter.strokeOpacity !== undefined) {
+      this.adapter.strokeOpacity = adapter.strokeOpacity
     }
     if (adapter.strokeStyle) {
       this.adapter.strokeDashStyle = adapter.strokeStyle
     }
-    if (adapter.strokeWeight) {
+    if (adapter.strokeWeight !== undefined) {
       this.adapter.strokeWeight = adapter.strokeWeight
     }
     this.self = new (getVendorNamespace('amap').Polyline)(this.adapter)
   }
 
   public getMap(): IMap {
-    return this.adapter.map
+    return this.mapRef as IMap
   }
 
-  public setMap(map: null): void {
-    this.self.setMap(map)
+  public setMap(map: IMap | null): void {
+    this.mapRef = map ?? undefined
+    this.self.setMap(map ? map.getOrg() : null)
   }
 
   public setPath(lngLats: ILngLat[]): void {
-    const lngLatsTemp = [] as any[]
-    lngLats.forEach((lngLat: ILngLat) => {
-      lngLatsTemp.push(lngLat.getOrg())
-    })
-    this.self.setPath(lngLatsTemp)
+    this.self.setPath(lngLats.map((lngLat: ILngLat) => lngLat.getOrg()))
   }
 
   public getPath(): ILngLat[] {
-    const lngLatsTemp = [] as ILngLat[]
-    this.self.getPath().forEach((lngLat: any) => {
-      lngLatsTemp.push(new LngLat(lngLat.getLng(), lngLat.getLat()))
-    })
-    return lngLatsTemp
+    return this.self.getPath().map((lngLat: any) => new LngLat(lngLat.getLng(), lngLat.getLat()))
   }
 
   public setStrokeColor(color: string): void {
-    this.self.setStrokeColor(color)
+    this.adapter.strokeColor = color
+    this.self.setOptions ? this.self.setOptions({ strokeColor: color }) : this.self.setStrokeColor?.(color)
   }
 
-  public getStrokeColor(color: string): void {
-    this.self.setStrokeColor(color)
+  public getStrokeColor(): any {
+    return this.self.getOptions?.()?.strokeColor ?? this.adapter.strokeColor
   }
 
   public setStrokeOpacity(opacity: number): void {
-    // TODO:
+    this.adapter.strokeOpacity = opacity
+    this.self.setOptions?.({ strokeOpacity: opacity })
   }
 
   public getStrokeOpacity(): number {
-    // TODO:
-    return 1
+    return this.self.getOptions?.()?.strokeOpacity ?? this.adapter.strokeOpacity ?? 1
   }
 
   public setStrokeWeight(weight: number): void {
-    this.self.setStrokeWeight(weight)
+    this.adapter.strokeWeight = weight
+    this.self.setOptions ? this.self.setOptions({ strokeWeight: weight }) : this.self.setStrokeWeight?.(weight)
   }
 
   public getStrokeWeight(): number {
-    return this.self.getStrokeWeight()
+    return this.self.getOptions?.()?.strokeWeight ?? this.self.getStrokeWeight?.() ?? this.adapter.strokeWeight ?? 1
   }
 
   public setStrokeStyle(style: 'dash' | 'solid'): void {
-    this.self.setStrokeStyle(style)
+    this.adapter.strokeDashStyle = style
+    this.self.setOptions ? this.self.setOptions({ strokeStyle: style }) : this.self.setStrokeStyle?.(style)
   }
 
   public getStrokeStyle(): string {
-    return this.self.getStrokeStyle()
+    return this.self.getOptions?.()?.strokeStyle ?? this.self.getStrokeStyle?.() ?? this.adapter.strokeDashStyle ?? 'solid'
   }
 }

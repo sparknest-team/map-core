@@ -4,7 +4,8 @@
  * - 逆地理厂商直连走 BMapGL.Geocoder（注意百度使用 BD-09 坐标系，
  *   入参 GCJ-02 会先转换，返回值仍以调用方原始经纬度为准）。
  */
-import type { IGeocoder, ISearchService } from '../interface/ISearchService'
+import { MapConfigError } from '../../errors'
+import type { IGeocoder, ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
 import type { SearchServiceOptions } from '../base/SearchServiceBasic'
 import SearchServiceBasic from '../base/SearchServiceBasic'
 import { PoiInfo } from '../base/PoiInfo'
@@ -15,17 +16,21 @@ import type Map from './Map'
 
 export default class SearchService extends SearchServiceBasic implements ISearchService {
   private geo?: any
+  private defaultComplete?: SearchCompleteCallback
+  private activeComplete?: SearchCompleteCallback
 
   constructor(options: SearchServiceOptions = {}) {
     super()
     this.vendorName = 'bmapgl'
     this.applyCommonOptions(options)
     if (!options.map) {
-      throw new Error('[map-core] bmapgl SearchService requires `map` in options (BMapGL.LocalSearch)')
+      throw new MapConfigError('[map-core] bmapgl SearchService requires `map` in options (BMapGL.LocalSearch)')
     }
+    this.defaultComplete = options.complete
+    this.activeComplete = options.complete
     const map = options.map as unknown as Map
     this.self = new (getVendorNamespace('bmapgl').LocalSearch)(map.getOrg(), {
-      onSearchComplete: options.complete ? this.completeProxy(options.complete) : undefined,
+      onSearchComplete: this.completeProxy((res, status) => this.activeComplete?.(res, status)),
     })
   }
 
@@ -51,9 +56,13 @@ export default class SearchService extends SearchServiceBasic implements ISearch
     }
   }
 
-  public search(keyword: string): void {
+  public search(keyword: string, complete?: SearchCompleteCallback): void {
     this.keyword = keyword
-    if (!keyword) return
+    if (!keyword) {
+      this.cancelPendingSearch()
+      return
+    }
+    this.activeComplete = complete ?? this.defaultComplete
     this.scheduleSearch(() => {
       ;(this.self as any).search(keyword, { forceLocal: false })
     })

@@ -8,70 +8,58 @@ import util from './util'
 import type { IPolygon } from '../interface/IPolygon'
 
 export default class Polygon extends Basic implements IPolygon {
-  private readonly adapter!: {
-    path: LngLat[];
-    strokeColor?: string;
-    strokeWeight?: number;
-    strokeDashStyle?: string;
-    map: IMap;
+  private readonly adapter: {
+    paths?: any[]
+    path?: any[]
+    strokeColor?: string
+    strokeOpacity?: number
+    strokeWeight?: number
+    map?: any
   }
 
   constructor(adapter: PolygonAdapter) {
     super()
-    if (typeof adapter.strokeColor !== 'undefined' && typeof adapter.strokeOpacity !== 'undefined') {
-      // TODO: strokeColor: new (getVendorNamespace('google').Color)(0, 0, 0, 0.5),
-      this.adapter.strokeColor = adapter.strokeColor
-    }
-    this.adapter = {} as any
+    this.adapter = {}
     if (adapter.map) {
       this.adapter.map = adapter.map.getOrg()
     }
     if (adapter.path) {
-      const lngLatsTemp = [] as any[]
-      adapter.path.forEach((lngLat: LngLat) => {
-        lngLatsTemp.push(lngLat.getOrg())
-      })
-      this.adapter.path = lngLatsTemp
+      const path = adapter.path.map((lngLat: LngLat) => lngLat.getOrg())
+      this.adapter.paths = path
+      this.adapter.path = path
     }
-    if (adapter.strokeColor) {
+    if (adapter.strokeColor !== undefined) {
       this.adapter.strokeColor = adapter.strokeColor
     }
-    // if (adapter.strokeStyle) {
-    //   this.adapter.strokeDashStyle = adapter.strokeStyle
-    // }
-    if (adapter.strokeWeight) {
+    if (adapter.strokeOpacity !== undefined) {
+      this.adapter.strokeOpacity = adapter.strokeOpacity
+    }
+    if (adapter.strokeWeight !== undefined) {
       this.adapter.strokeWeight = adapter.strokeWeight
     }
     this.self = new (getVendorNamespace('google').Polygon)(this.adapter)
   }
 
   public setMap(map: IMap | null): void {
-    if (map) {
-      this.self.setMap(map.getOrg())
-    } else {
-      this.self.setMap(null)
-    }
+    this.self.setMap(map ? map.getOrg() : null)
   }
 
   public setPath(lngLats: LngLat[]): void {
-    const lngLatsTemp = [] as any[]
-    lngLats.forEach((lngLat: LngLat) => {
-      lngLatsTemp.push(lngLat.getOrg())
-    })
-    this.self.setPaths(lngLatsTemp)
+    this.self.setPaths(lngLats.map((lngLat: LngLat) => lngLat.getOrg()))
   }
 
   public getPath(): LngLat[] {
-    const lngLatsTemp = [] as LngLat[]
+    const lngLatsTemp: LngLat[] = []
     this.self.getPath().forEach((lngLat: any) => {
-      lngLatsTemp.push(new LngLat(lngLat.getLng(), lngLat.getLat()))
+      const lng = typeof lngLat.getLng === 'function' ? lngLat.getLng() : lngLat.lng()
+      const lat = typeof lngLat.getLat === 'function' ? lngLat.getLat() : lngLat.lat()
+      lngLatsTemp.push(new LngLat(lng, lat))
     })
     return lngLatsTemp
   }
 
-
   public setVisible(visible: boolean) {
-    this.self.setVisible()
+    this.self.setVisible(visible)
   }
 
   public getBounds(): IBounds {

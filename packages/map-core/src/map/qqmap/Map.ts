@@ -1,40 +1,39 @@
 import { getVendorNamespace } from '../vendor-ns'
 import { getBoundsFromPoints } from '../base/bounds'
+import { unwrapVendorLngLat } from '../base/interop'
 import util from './util'
 import Basic from '../base/Basic'
-import type { IMap } from '../interface'
+import type { ILngLat, IMap, IMapAdapter } from '../interface'
 import LngLat from './LngLat'
 import Bounds from './Bounds'
 import Pixel from './Pixel'
 import Marker from './Marker'
-import type { IMapAdapter } from '../interface'
 import Polyline from './Polyline'
 
 export default class Map extends Basic implements IMap {
+  public readonly vendor = 'qqmap' as const
   static get defaultAdapter() {
     return {}
   }
 
-  private listeners = [] as any[]
+  private listeners = [] as Array<{
+    listener: any
+    method: string
+    callback: (e?: any) => void
+    context: any
+  }>
   private markerCache = [] as Marker[]
   private polylineCache = [] as Polyline[]
 
-  /**
-   * 对于参数类型 number 和 boolean 的值的存在和不存在的判断，需要通过比对值是否为undefined
-   * @param adapter
-   */
   constructor(adapter: IMapAdapter) {
     super()
     if (typeof adapter.container === 'string') {
       const dom = document.getElementById(adapter.container)
-      if (dom) {
-        dom.classList.add('nexivo-map-wrapper')
-      }
+      dom?.classList.add('sparknest-map-wrapper')
     } else if (adapter.container instanceof HTMLElement) {
-      if (adapter.container && adapter.container.tagName) {
-        adapter.container.classList.add('nexivo-map-wrapper')
-      }
+      adapter.container.classList.add('sparknest-map-wrapper')
     }
+    const ns = getVendorNamespace('qqmap')
     const params: any = {
       zoomEnable: true,
       resizeEnable: true,
@@ -46,7 +45,7 @@ export default class Map extends Basic implements IMap {
       params.mapStyleId = adapter.mapStyle
     }
     if (adapter.center) {
-      params.center = adapter.center.getOrg()
+      params.center = unwrapVendorLngLat(adapter.center, 'qqmap', LngLat)
     }
     if (this.isExist(adapter.dragEnable)) {
       params.draggable = adapter.dragEnable
@@ -59,27 +58,22 @@ export default class Map extends Basic implements IMap {
         params.scrollwheel = adapter.scrollWheelZoom
       }
       if (this.isExist(adapter.doubleClickZoom)) {
-        params.disableDoubleClickZoom = adapter.doubleClickZoom
+        params.disableDoubleClickZoom = !adapter.doubleClickZoom
       }
-    } else if (this.isExist(adapter.zoomEnable)) {
+    } else {
       params.zoomEnable = adapter.zoomEnable
       params.scrollwheel = adapter.zoomEnable
       params.disableDoubleClickZoom = !adapter.zoomEnable
       let zoomControlPosition
       if (adapter.zoomControlPosition === 'RB') {
-        // @ts-ignore
-        zoomControlPosition = qq.maps.ControlPosition.BOTTOM_RIGHT
+        zoomControlPosition = ns.ControlPosition?.BOTTOM_RIGHT
       }
       params.zoomControlOptions = {
-        // @ts-ignore
-        // 右侧移动端有bug。样式显示不对。
-        // position: qq.maps.ControlPosition.BOTTOM_RIGHT,
         position: zoomControlPosition,
       }
     }
     params.panControl = adapter.panControl || false
-    const container = adapter.container
-    this.self = new (getVendorNamespace('qqmap').Map)(container, params)
+    this.self = new ns.Map(adapter.container, params)
   }
 
   public setMapCache(cache: Marker | Polyline) {
@@ -92,11 +86,13 @@ export default class Map extends Basic implements IMap {
   }
 
   public removeMapCache(cache: Marker | Polyline) {
-    if (cache instanceof Marker && this.markerCache.indexOf(cache) !== -1) {
-      this.markerCache.splice(this.markerCache.indexOf(cache), 1)
+    if (cache instanceof Marker) {
+      const idx = this.markerCache.indexOf(cache)
+      if (idx !== -1) this.markerCache.splice(idx, 1)
     }
-    if (cache instanceof Polyline && this.polylineCache.indexOf(cache) !== -1) {
-      this.polylineCache.push(cache)
+    if (cache instanceof Polyline) {
+      const idx = this.polylineCache.indexOf(cache)
+      if (idx !== -1) this.polylineCache.splice(idx, 1)
     }
   }
 
@@ -106,12 +102,19 @@ export default class Map extends Basic implements IMap {
     return getVendorNamespace('qqmap').geometry.spherical.computeDistanceBetween(lngLat1Local, lngLat2Local)
   }
 
-  public addControl() {
-    // this.self.addControl(arguments);
-  }
+  public addControl() {}
 
   public destroy(): void {
-
+    const removeListener = getVendorNamespace('qqmap').event?.removeListener
+    if (removeListener) {
+      this.listeners.forEach((item) => {
+        if (item.listener) removeListener(item.listener)
+      })
+    }
+    this.listeners = []
+    this.clearMap()
+    this.markerCache = []
+    this.polylineCache = []
   }
 
   public on(method: string, callback: (e?: any) => void, context: any) {
@@ -121,22 +124,20 @@ export default class Map extends Basic implements IMap {
       listener = addListener(this.self, 'tilesloaded', () => {
         callback.apply(context)
       })
-    }
-    if (method === 'zoomend') {
+    } else if (method === 'zoomend') {
       listener = addListener(this.self, 'zoom_changed', () => {
         callback.apply(context)
       })
-    }
-    if (method === 'moveend') {
+    } else if (method === 'moveend') {
       listener = addListener(this.self, 'center_changed', () => {
         callback.apply(context)
       })
-    }
-    if (method === 'click') {
+    } else if (method === 'click') {
       listener = addListener(this.self, 'click', (e: any) => {
         callback.apply(context, [{ lngLat: new LngLat(e.latLng.getLng(), e.latLng.getLat()) }] as any)
       })
     }
+    if (!listener) return
     this.listeners.push({
       listener,
       method,
@@ -146,28 +147,29 @@ export default class Map extends Basic implements IMap {
   }
 
   public off(method: string, callback: (e?: any) => void, context: any) {
-    const removeListener = getVendorNamespace('qqmap').event.addListener as any
-    let listener = null
-    this.listeners.forEach((item: any) => {
-      if (item.callback === callback && item.method === method && item.context === context) {
-        listener = item.listener
-        removeListener(listener)
+    const removeListener = getVendorNamespace('qqmap').event.removeListener as any
+    this.listeners = this.listeners.filter((item) => {
+      const matched =
+        item.callback === callback &&
+        item.method === method &&
+        (context === undefined || item.context === context)
+      if (matched && item.listener) {
+        removeListener(item.listener)
       }
+      return !matched
     })
   }
 
   public clearMap() {
-    this.polylineCache.forEach((item) => {
+    ;[...this.polylineCache].forEach((item) => {
       item.setMap(null)
     })
-    this.markerCache.forEach((item) => {
+    ;[...this.markerCache].forEach((item) => {
       item.setMap(null)
     })
   }
 
-  public clearInfoWindow() {
-    // this.self.clearInfoWindow(arguments);
-  }
+  public clearInfoWindow() {}
 
   public getZoom() {
     return this.self.getZoom()
@@ -177,9 +179,8 @@ export default class Map extends Basic implements IMap {
     this.self.setZoom(level)
   }
 
-  public setCenter(lngLat: LngLat) {
-    lngLat = lngLat.getOrg()
-    this.self.setCenter(lngLat)
+  public setCenter(lngLat: ILngLat) {
+    this.self.setCenter(unwrapVendorLngLat(lngLat, 'qqmap', LngLat))
   }
 
   public getCenter() {
@@ -193,8 +194,10 @@ export default class Map extends Basic implements IMap {
 
   public getBounds() {
     const boundsLocal = this.self.getBounds()
-    const southWest = new LngLat(boundsLocal.getSouthWest().lng, boundsLocal.getSouthWest().lat)
-    const northEast = new LngLat(boundsLocal.getNorthEast().lng, boundsLocal.getNorthEast().lat)
+    const sw = boundsLocal.getSouthWest()
+    const ne = boundsLocal.getNorthEast()
+    const southWest = new LngLat(typeof sw.getLng === 'function' ? sw.getLng() : sw.lng, typeof sw.getLat === 'function' ? sw.getLat() : sw.lat)
+    const northEast = new LngLat(typeof ne.getLng === 'function' ? ne.getLng() : ne.lng, typeof ne.getLat === 'function' ? ne.getLat() : ne.lat)
     return new Bounds(southWest, northEast)
   }
 
@@ -210,31 +213,24 @@ export default class Map extends Basic implements IMap {
     return new Promise((resolve, reject) => {
       const geocoder = new (getVendorNamespace('qqmap').Geocoder)({
         complete: (result: any) => {
-          if (result.detail) {
-            const data = {
-              address: null,
+          if (result?.detail) {
+            resolve({
+              address: result.detail.address,
               addressComponent: {
-                city: null,
                 country: null,
-                province: null,
-                district: null,
-                street: null,
-                streetNumber: null,
+                province: result.detail.addressComponents?.province ?? null,
+                city: result.detail.addressComponents?.city ?? null,
+                district: result.detail.addressComponents?.district ?? null,
+                street: result.detail.addressComponents?.street ?? null,
+                streetNumber: result.detail.addressComponents?.streetNumber ?? null,
               },
-            }
-            data.address = result.detail.address
-            data.addressComponent = {
-              country: null,
-              province: result.detail.addressComponents.province,
-              city: result.detail.addressComponents.city,
-              district: result.detail.addressComponents.district,
-              street: result.detail.addressComponents.street,
-              streetNumber: result.detail.addressComponents.streetNumber,
-            }
-            resolve(data)
+            })
           } else {
             reject(new Error('geocoder error'))
           }
+        },
+        error: () => {
+          reject(new Error('geocoder error'))
         },
       })
       geocoder.getAddress(lngLat.getOrg())

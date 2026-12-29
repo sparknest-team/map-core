@@ -1,4 +1,5 @@
 import { getVendorNamespace } from '../vendor-ns'
+import { unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
 import type { IMarker } from '../interface/IMarker'
 import Basic from '../base/Basic'
 import LngLat from './LngLat'
@@ -8,16 +9,19 @@ import type { IMarkerAdapter } from '../interface/IMarkerAdapter'
 import Pixel from './Pixel'
 
 export default class Marker extends Basic implements IMarker {
+  public readonly vendor = 'google' as const
   static get defaultAdapter() {
     return {}
   }
 
-  private map!: Map
+  private map?: Map
+  private listeners: Array<{
+    method: string
+    callback: (e: any) => void
+    context: any
+    handle: any
+  }> = []
 
-  /**
-   *
-   * ../..param {IAdapter} adapter
-   */
   constructor(adapter: IMarkerAdapter) {
     super()
     const {
@@ -25,35 +29,29 @@ export default class Marker extends Basic implements IMarker {
       map,
       position,
       offset,
-      content,
       icon,
-      autoRotation,
       angle,
     } = adapter
     const param: any = {
-      // autoRotation,
       rotation: angle,
     }
     if (map) {
-      param.map = map.getOrg()
+      param.map = unwrapVendorMap(map, 'google')
       this.map = map as Map
     }
     if (position) {
-      param.position = position.getOrg()
+      param.position = unwrapVendorLngLat(position, 'google', LngLat)
     }
     if (offset) {
       param.offset = offset.getOrg()
     }
     if (icon) {
       if (typeof icon === 'string') {
-        param.icon = {
-          url: icon,
-        }
+        param.icon = { url: icon }
       } else {
         param.icon = {
           url: icon.url,
           anchor: icon.anchor?.getOrg(),
-          // origin: icon.origin?.getOrg(),
           size: icon.size?.getOrg(),
         }
       }
@@ -69,11 +67,15 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public setZIndex(index: number) {
-    this.self.setzIndex(index)
+    if (this.self.setZIndex) {
+      this.self.setZIndex(index)
+    } else {
+      this.self.setzIndex?.(index)
+    }
   }
 
   public setPosition(lngLat: LngLat) {
-    this.self.setPosition(lngLat.getOrg())
+    this.self.setPosition(unwrapVendorLngLat(lngLat, 'google', LngLat))
   }
 
   public getPosition() {
@@ -81,75 +83,70 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public setContent(content: string) {
-    this.self.setLabel({ label: { text: content } })
+    this.self.setLabel({ text: content })
   }
 
   public resumeMove() {
-    throw new Error('not work')
-    this.self.resumeMove()
+    throw new Error('not supported by google maps Marker')
   }
 
   public stopMove() {
-    throw new Error('not work')
-    this.self.stopMove()
+    throw new Error('not supported by google maps Marker')
   }
 
   public pauseMove() {
-    throw new Error('not work')
-    this.self.pauseMove()
+    throw new Error('not supported by google maps Marker')
   }
 
-  public moveAlong(lngLats: LngLat[], speed: number) {
-    throw new Error('not work')
-    const lngLatsTemp = [] as any[]
-    lngLats.forEach((lngLat: LngLat) => {
-      lngLatsTemp.push(lngLat.getOrg())
-    })
-    this.self.moveAlong(lngLatsTemp, speed)
+  public moveAlong(_lngLats: LngLat[], _speed: number) {
+    throw new Error('not supported by google maps Marker')
   }
 
   public setMap(map: Map | null): void {
     if (map) {
-      this.self.setMap(map.getOrg())
+      const orgMap = unwrapVendorMap(map, 'google')
+      this.map = map
+      this.self.setMap(orgMap)
+      this.map.setMapCache(this)
     } else {
       this.self.setMap(null)
+      this.map?.removeMapCache(this)
     }
   }
 
-  public moveTo(lngLat: LngLat, time: number) {
-    throw new Error('not work')
-    this.self.moveTo(lngLat.getOrg(), time)
+  public moveTo(_lngLat: LngLat, _time: number) {
+    throw new Error('not supported by google maps Marker')
   }
 
   public on(method: string, callback: (e: any) => void, context: any) {
-    if (method === 'moving') {
-      throw new Error('not work')
-      this.self.addListener('moving', callback)
-    }
-    if (method === 'moveend') {
-      throw new Error('not work')
-      this.self.addListener('moveend', callback)
+    if (method === 'moving' || method === 'moveend') {
+      throw new Error(`"${method}" is not supported by google maps Marker`)
     }
     if (method === 'click') {
-      this.self.addListener('click', (e: any) => {
-        return callback({
+      const handle = this.self.addListener('click', (e: any) => {
+        return callback.call(context, {
           latLng: new LngLat(e.latLng.lng(), e.latLng.lat()),
-          pixel: new Pixel(e.pixel.x, e.pixel.y),
+          pixel: e.pixel ? new Pixel(e.pixel.x, e.pixel.y) : undefined,
         })
       })
+      this.listeners.push({ method, callback, context, handle })
     }
   }
 
   public off(method: string, callback: (e: any) => void, context: any) {
-    if (method === 'moving') {
-      this.self.removeListener(callback)
-    }
-    if (method === 'moveend') {
-      this.self.removeListener(callback)
-    }
-    if (method === 'click') {
-      this.self.removeListener('click', callback)
-    }
+    this.listeners = this.listeners.filter((item) => {
+      const matched =
+        item.method === method &&
+        item.callback === callback &&
+        (context === undefined || item.context === context)
+      if (matched) {
+        if (item.handle?.remove) {
+          item.handle.remove()
+        } else {
+          getVendorNamespace('google').event?.removeListener?.(item.handle)
+        }
+      }
+      return !matched
+    })
   }
-
 }

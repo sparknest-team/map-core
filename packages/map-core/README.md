@@ -1,4 +1,4 @@
-# @nexivo/map-core
+# @sparknest/map-core
 
 多厂商地图适配核心包：以统一的 API 面向 AMap / QQ Map / Google Maps / Baidu MapGL，覆盖地图实例、覆盖物、坐标转换、关键词建议与逆地理解析。
 
@@ -7,28 +7,28 @@
 ## 安装
 
 ```bash
-pnpm add @nexivo/map-core
+pnpm add @sparknest/map-core
 ```
 
 ## 快速上手
 
 ```ts
-import { createMapContext } from '@nexivo/map-core'
+import { createMapContext } from '@sparknest/map-core'
 
-const ctx = await createMapContext({
+const { Map, LngLat, createSearchService } = await createMapContext({
   vendor: 'amap',              // 'amap' | 'qqmap' | 'google' | 'bmapgl'
   key: AMAP_KEY,               // 厂商 JSAPI key，必填，来源只能是外部
   securityJsCode: AMAP_SEC,    // 高德 2021-12 后申请的 key 必须配置
 })
 
-const map = new ctx.Map({
+const map = new Map({
   zoom: 15,
-  center: new ctx.LngLat(116.307503, 39.984104),
+  center: new LngLat(116.307503, 39.984104),
   container: document.getElementById('map')!,
 })
 
 // 搜索 + 逆地理
-const search = ctx.createSearchService({
+const search = createSearchService({
   request,                                   // RequestAdapter，见下文
   geocoder: { endpoint: '/api/map/rgeo' },   // 逆地理策略，见下文
   complete: (result, status) => {
@@ -46,7 +46,7 @@ const geo = await search.geocoder(116.3976, 39.9089)  // → { address, city, ad
 包内所有 HTTP/JSONP 请求都经由 `RequestAdapter` 出口，由使用方注入（对接业务网关的鉴权头、前缀、token 刷新等）：
 
 ```ts
-import { createRequestAdapter, fetchRequestAdapter } from '@nexivo/map-core'
+import { createRequestAdapter, fetchRequestAdapter } from '@sparknest/map-core'
 
 // 方式一：直接使用零依赖默认实现（fetch + jsonp）
 createMapContext({ vendor: 'amap', key, request: fetchRequestAdapter })
@@ -91,4 +91,4 @@ const request = createRequestAdapter({
 
 ## License
 
-待定（UNLICENSED）。正式发布前需完成许可证评审。
+MIT

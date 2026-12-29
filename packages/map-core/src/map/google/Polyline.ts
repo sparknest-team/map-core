@@ -8,33 +8,26 @@ import type { PolylineAdapter } from './PolylineAdapter'
 import Map from './Map'
 
 export default class Polyline extends Basic implements IPolyline {
-  private readonly adapter!: PolylineAdapter
-  private map!: Map
+  private readonly adapter: Record<string, any>
+  private map?: Map
 
   constructor(adapter: PolylineAdapter) {
     super()
-    if (typeof adapter.strokeOpacity !== 'undefined') {
+    this.adapter = {}
+    if (adapter.strokeOpacity !== undefined) {
       this.adapter.strokeOpacity = adapter.strokeOpacity
     }
-    this.adapter = {} as any
     if (adapter.map) {
       this.adapter.map = adapter.map.getOrg()
       this.map = adapter.map
     }
     if (adapter.path) {
-      const lngLatsTemp = [] as any[]
-      adapter.path.forEach((lngLat: ILngLat) => {
-        lngLatsTemp.push(lngLat.getOrg())
-      })
-      this.adapter.path = lngLatsTemp
+      this.adapter.path = adapter.path.map((lngLat: ILngLat) => lngLat.getOrg())
     }
-    if (adapter.strokeColor) {
+    if (adapter.strokeColor !== undefined) {
       this.adapter.strokeColor = adapter.strokeColor
     }
-    // if (adapter.strokeStyle) {
-    //   this.adapter.strokeDashStyle = adapter.strokeStyle
-    // }
-    if (adapter.strokeWeight) {
+    if (adapter.strokeWeight !== undefined) {
       this.adapter.strokeWeight = adapter.strokeWeight
     }
     this.self = new (getVendorNamespace('google').Polyline)(this.adapter)
@@ -44,58 +37,66 @@ export default class Polyline extends Basic implements IPolyline {
   }
 
   public getMap(): IMap {
-    return this.adapter.map
+    return this.map as unknown as IMap
   }
 
-  public setMap(map: null): void {
-    this.self.setMap(map)
+  public setMap(map: Map | null): void {
+    if (map) {
+      this.map = map
+      this.self.setMap(map.getOrg())
+      this.map.setMapCache(this)
+    } else {
+      this.self.setMap(null)
+      this.map?.removeMapCache(this)
+    }
   }
 
   public setPath(lngLats: ILngLat[]): void {
-    const lngLatsTemp = [] as any[]
-    lngLats.forEach((lngLat: ILngLat) => {
-      lngLatsTemp.push(lngLat.getOrg())
-    })
-    this.self.setPath(lngLatsTemp)
+    this.self.setPath(lngLats.map((lngLat: ILngLat) => lngLat.getOrg()))
   }
 
   public getPath(): ILngLat[] {
-    const lngLatsTemp = [] as ILngLat[]
+    const lngLatsTemp: ILngLat[] = []
     this.self.getPath().forEach((lngLat: any) => {
-      lngLatsTemp.push(new LngLat(lngLat.getLng(), lngLat.getLat()))
+      const lng = typeof lngLat.getLng === 'function' ? lngLat.getLng() : lngLat.lng()
+      const lat = typeof lngLat.getLat === 'function' ? lngLat.getLat() : lngLat.lat()
+      lngLatsTemp.push(new LngLat(lng, lat))
     })
     return lngLatsTemp
   }
 
   public setStrokeColor(color: string): void {
+    this.adapter.strokeColor = color
     this.self.setOptions({ strokeColor: color })
   }
 
-  public getStrokeColor(): void {
-    return this.self.getOptions().strokeColor
+  public getStrokeColor(): any {
+    return this.self.getOptions?.()?.strokeColor ?? this.adapter.strokeColor
   }
 
   public setStrokeOpacity(opacity: number): void {
+    this.adapter.strokeOpacity = opacity
     this.self.setOptions({ strokeOpacity: opacity })
   }
 
   public getStrokeOpacity(): number {
-    return this.self.getOptions().strokeOpacity
+    return this.self.getOptions?.()?.strokeOpacity ?? this.adapter.strokeOpacity ?? 1
   }
 
   public setStrokeWeight(weight: number): void {
+    this.adapter.strokeWeight = weight
     this.self.setOptions({ strokeWeight: weight })
   }
 
   public getStrokeWeight(): number {
-    return this.self.getOptions().strokeWeight
+    return this.self.getOptions?.()?.strokeWeight ?? this.adapter.strokeWeight ?? 1
   }
 
   public setStrokeStyle(style: 'dash' | 'solid'): void {
-    this.self.setStrokeStyle(style)
+    this.self.setStrokeStyle?.(style)
   }
 
   public getStrokeStyle(): string {
-    return this.self.getStrokeStyle()
+    return this.self.getStrokeStyle?.() ?? 'solid'
   }
 }

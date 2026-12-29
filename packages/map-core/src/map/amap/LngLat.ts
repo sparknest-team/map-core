@@ -3,6 +3,7 @@ import Basic from '../base/Basic'
 import type { ILngLat } from '../interface/ILngLat'
 
 export default class LngLat extends Basic implements ILngLat {
+  public readonly vendor = 'amap' as const
   /**
    *
    * ../..param {number} lng

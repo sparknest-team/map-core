@@ -4,7 +4,7 @@
  * - 逆地理厂商直连走腾讯 WebService geocoder（JSONP，要求 RequestAdapter.jsonp）。
  */
 import { MapConfigError } from '../../errors'
-import type { IGeocoder, ISearchService } from '../interface/ISearchService'
+import type { IGeocoder, ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
 import type { SearchServiceOptions } from '../base/SearchServiceBasic'
 import SearchServiceBasic from '../base/SearchServiceBasic'
 import { PoiInfo } from '../base/PoiInfo'
@@ -14,12 +14,18 @@ import { getVendorNamespace } from '../vendor-ns'
 const QQ_REGEO_URL = 'https://apis.map.qq.com/ws/geocoder/v1/'
 
 export default class SearchService extends SearchServiceBasic implements ISearchService {
+  private defaultComplete?: SearchCompleteCallback
+  private activeComplete?: SearchCompleteCallback
+
   constructor(options: SearchServiceOptions = {}) {
     super()
     this.vendorName = 'qqmap'
     this.applyCommonOptions(options)
-    const params: Record<string, unknown> = {}
-    if (options.complete) params.complete = this.completeProxy(options.complete)
+    this.defaultComplete = options.complete
+    this.activeComplete = options.complete
+    const params: Record<string, unknown> = {
+      complete: this.completeProxy((res, status) => this.activeComplete?.(res, status)),
+    }
     if (options.error) params.error = this.errorProxy(options.error)
     if (options.location) params.location = options.location
     if (typeof options.autoExtend === 'boolean') params.autoExtend = options.autoExtend
@@ -62,9 +68,13 @@ export default class SearchService extends SearchServiceBasic implements ISearch
     }
   }
 
-  public search(keyword: string): void {
+  public search(keyword: string, complete?: SearchCompleteCallback): void {
     this.keyword = keyword
-    if (!keyword) return
+    if (!keyword) {
+      this.cancelPendingSearch()
+      return
+    }
+    this.activeComplete = complete ?? this.defaultComplete
     this.scheduleSearch(() => {
       ;(this.self as any).search(keyword)
     })

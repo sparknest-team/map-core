@@ -2,7 +2,7 @@
 /**
  * 一次性脱敏转换脚本：将拷贝自内部包的厂商适配层源码做机械替换。
  * - MapService 静态引用 → getVendorNamespace(vendor) 注册表注入
- * - oss-map-wrapper → nexivo-map-wrapper
+ * - oss-map-wrapper → sparknest-map-wrapper
  * - NioInfoWindow → OverlayInfoWindow
  * 转换完成后本脚本不再需要参与构建。
  */
@@ -62,7 +62,7 @@ for (const vendor of Object.keys(VENDOR_STATIC_MAP)) {
         .split('MapService.getBoundsFromPoints(')
         .join(`getBoundsFromPoints('${vendor}', `)
     }
-    src = src.split('oss-map-wrapper').join('nexivo-map-wrapper')
+    src = src.split('oss-map-wrapper').join('sparknest-map-wrapper')
     src = src.split('NioInfoWindow').join('OverlayInfoWindow')
 
     if (src !== before) {

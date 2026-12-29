@@ -1,25 +1,45 @@
-// 定义一些常量
+import { MapConfigError } from '../../errors'
+
+// 椭球与圆周常量
 const x_PI = (3.14159265358979324 * 3000.0) / 180.0
 const PI = 3.1415926535897932384626
 const a = 6378245.0
 const ee = 0.00669342162296594323
 
+export type CoordinateSystem = 'bd09' | 'gcj02' | 'wgs84'
+
+const SUPPORTED_CRS = new Set<string>(['bd09', 'gcj02', 'wgs84'])
+
+/**
+ * 通用坐标系转换入口（支持 bd09 / gcj02 / wgs84 任意互转）。
+ */
 export const transform = (
   lng: number,
   lat: number,
-  from: string,
-  to: string,
-) => {
-  if (from === 'bd09' && to === 'gcj02') {
-    return bd09ToGcj02([lng, lat])
+  from: CoordinateSystem | string,
+  to: CoordinateSystem | string,
+): [number, number] => {
+  const f = String(from).toLowerCase()
+  const t = String(to).toLowerCase()
+  if (!SUPPORTED_CRS.has(f) || !SUPPORTED_CRS.has(t)) {
+    throw new MapConfigError(
+      `unsupported coordinate transform "${from}" -> "${to}"; expected bd09 | gcj02 | wgs84`,
+    )
   }
+  if (f === t) return [+lng, +lat]
+  if (f === 'bd09' && t === 'gcj02') return bd09ToGcj02([lng, lat])
+  if (f === 'gcj02' && t === 'bd09') return gcj02ToBd09([lng, lat])
+  if (f === 'wgs84' && t === 'gcj02') return wgs84ToGcj02([lng, lat])
+  if (f === 'gcj02' && t === 'wgs84') return gcj02ToWgs84([lng, lat])
+  if (f === 'bd09' && t === 'wgs84') return gcj02ToWgs84(bd09ToGcj02([lng, lat]))
+  // wgs84 -> bd09
+  return gcj02ToBd09(wgs84ToGcj02([lng, lat]))
 }
 
 /**
- * 百度坐标系 (BD-09) 与 火星坐标系 (GCJ-02) 的转换
- * 即 百度 转 谷歌、高德
+ * 百度坐标系 (BD-09) 转 火星坐标系 (GCJ-02)
  */
-export const bd09ToGcj02 = ([bdLng, bdLat]: number[]) => {
+export const bd09ToGcj02 = ([bdLng, bdLat]: number[]): [number, number] => {
   bdLng = +bdLng
   bdLat = +bdLat
   const x = bdLng - 0.0065
@@ -32,10 +52,9 @@ export const bd09ToGcj02 = ([bdLng, bdLat]: number[]) => {
 }
 
 /**
- * 火星坐标系 (GCJ-02) 与百度坐标系 (BD-09) 的转换
- * 即 谷歌、高德 转 百度
+ * 火星坐标系 (GCJ-02) 转 百度坐标系 (BD-09)
  */
-export const gcj02ToBd09 = ([lng, lat]: number[]) => {
+export const gcj02ToBd09 = ([lng, lat]: number[]): [number, number] => {
   lat = +lat
   lng = +lng
   const z = Math.sqrt(lng * lng + lat * lat) + 0.00002 * Math.sin(lat * x_PI)
@@ -48,12 +67,9 @@ export const gcj02ToBd09 = ([lng, lat]: number[]) => {
 /**
  * WGS-84 转 GCJ-02
  */
-export const wgs84ToGcj02 = ([lng, lat]: number[]) => {
+export const wgs84ToGcj02 = ([lng, lat]: number[]): [number, number] => {
   lat = +lat
   lng = +lng
-  // if (outOfChina([lng, lat])) {
-  //   return [lng, lat]
-  // } else {
   let dlat = transformlat([lng - 105.0, lat - 35.0])
   let dlng = transformlng([lng - 105.0, lat - 35.0])
   const radlat = (lat / 180.0) * PI
@@ -65,18 +81,14 @@ export const wgs84ToGcj02 = ([lng, lat]: number[]) => {
   const mglat = lat + dlat
   const mglng = lng + dlng
   return [mglng, mglat]
-  // }
 }
 
 /**
- * GCJ-02 转换为 WGS-84
+ * GCJ-02 转 WGS-84
  */
-export const gcj02towgs84 = ([lng, lat]: number[]) => {
+export const gcj02ToWgs84 = ([lng, lat]: number[]): [number, number] => {
   lat = +lat
   lng = +lng
-  // if (outOfChina([lng, lat])) {
-  //   return [lng, lat]
-  // } else {
   let dlat = transformlat([lng - 105.0, lat - 35.0])
   let dlng = transformlng([lng - 105.0, lat - 35.0])
   const radlat = (lat / 180.0) * PI
@@ -88,10 +100,9 @@ export const gcj02towgs84 = ([lng, lat]: number[]) => {
   const mglat = lat + dlat
   const mglng = lng + dlng
   return [lng * 2 - mglng, lat * 2 - mglat]
-  // }
 }
 
-export const transformlat = ([lng, lat]: number[]) => {
+export const transformlat = ([lng, lat]: number[]): number => {
   lat = +lat
   lng = +lng
   let ret =
@@ -115,7 +126,7 @@ export const transformlat = ([lng, lat]: number[]) => {
   return ret
 }
 
-export const transformlng = ([lng, lat]: number[]) => {
+export const transformlng = ([lng, lat]: number[]): number => {
   lat = +lat
   lng = +lng
   let ret =
@@ -130,7 +141,8 @@ export const transformlng = ([lng, lat]: number[]) => {
       2.0) /
     3.0
   ret +=
-    ((20.0 * Math.sin(lng * PI) + 40.0 * Math.sin((lng / 3.0) * PI)) * 2.0) /
+    ((20.0 * Math.sin(lng * PI) + 40.0 * Math.sin((lng / 3.0) * PI)) *
+      2.0) /
     3.0
   ret +=
     ((150.0 * Math.sin((lng / 12.0) * PI) +
@@ -139,16 +151,3 @@ export const transformlng = ([lng, lat]: number[]) => {
     3.0
   return ret
 }
-
-/**
- * 判断是否在国内，不在国内则不做偏移
- * @param lng
- * @param lat
- * @returns {boolean}
- */
-// export const outOfChina = ([lng, lat]: number[]) => {
-//   lat = +lat
-//   lng = +lng
-//   // 纬度 3.86~53.55, 经度 73.66~135.05
-//   return !(lng > 73.66 && lng < 135.05 && lat > 3.86 && lat < 53.55)
-// }

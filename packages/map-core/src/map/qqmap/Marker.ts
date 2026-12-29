@@ -1,4 +1,5 @@
 import { getVendorNamespace } from '../vendor-ns'
+import { unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
 import util from './util'
 import Map from './Map'
 import LngLat from './LngLat'
@@ -9,14 +10,18 @@ import Pixel from './Pixel'
 import type { IMarkerAdapter } from '../interface/IMarkerAdapter'
 
 export default class Marker extends Basic implements IMarker {
+  public readonly vendor = 'qqmap' as const
   static get defaultAdapter() {
     return {}
   }
 
-  private listenerMoving: any
-  private listenerMoveend: any
-  private clickMoveend: any
-  private map!: Map
+  private listeners: Array<{
+    method: string
+    callback: (e: any) => void
+    context: any
+    handle: any
+  }> = []
+  private map?: Map
 
   constructor(adapter: IMarkerAdapter) {
     super()
@@ -33,14 +38,14 @@ export default class Marker extends Basic implements IMarker {
       visible: true,
     }
     if (map) {
-      param.map = map.getOrg()
+      param.map = unwrapVendorMap(map, 'qqmap')
       this.map = map as Map
     }
     if (position) {
-      param.position = position.getOrg()
+      param.position = unwrapVendorLngLat(position, 'qqmap', LngLat)
     }
-    // 如果想用 icon 等属性，在此处进行拓展，初始化为 Marker.mVendor.Marker
     if (content) {
+      param.content = content
       if (autoRotation) {
         param.rotation = angle
       }
@@ -53,21 +58,17 @@ export default class Marker extends Basic implements IMarker {
       }
       if (autoRotation) {
         param.autoRotation = autoRotation
-      }
-      if (autoRotation) {
         param.rotation = angle
       }
       if (icon) {
         if (typeof icon === 'string') {
-          param.icon = new (getVendorNamespace('qqmap').MarkerImage)(
-            icon,
-          )
+          param.icon = new (getVendorNamespace('qqmap').MarkerImage)(icon)
         } else {
           param.icon = new (getVendorNamespace('qqmap').MarkerImage)(
             icon.url,
             icon.size?.getOrg(),
-            null, // icon.origin?.getOrg()
-            icon.anchor?.getOrg(), // anchor
+            null,
+            icon.anchor?.getOrg(),
           )
         }
       }
@@ -86,7 +87,7 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public setPosition(lngLat: LngLat) {
-    this.self.setPosition(lngLat.getOrg())
+    this.self.setPosition(unwrapVendorLngLat(lngLat, 'qqmap', LngLat))
   }
 
   public getPosition() {
@@ -110,21 +111,21 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public moveAlong(lngLats: LngLat[], speed: number) {
-    const lngLatsTemp = [] as any[]
-    lngLats.forEach((lngLat: LngLat) => {
-      lngLatsTemp.push(lngLat.getOrg())
-    })
-    this.self.moveAlong(lngLatsTemp, speed)
+    this.self.moveAlong(
+      lngLats.map((lngLat) => lngLat.getOrg()),
+      speed,
+    )
   }
 
   public setMap(map: IMap | null): void {
     if (map) {
+      const orgMap = unwrapVendorMap(map, 'qqmap')
       this.map = map as Map
-      this.self.setMap(map.getOrg())
+      this.self.setMap(orgMap)
       this.map.setMapCache(this)
     } else {
       this.self.setMap(null)
-      this.map.removeMapCache(this)
+      this.map?.removeMapCache(this)
     }
   }
 
@@ -133,44 +134,42 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public on(method: string, callback: (e: any) => void, context: any) {
+    const addListener = getVendorNamespace('qqmap').event.addListener
+    let handle: any
     if (method === 'moving') {
-      this.listenerMoving = callback
-      getVendorNamespace('qqmap').event.addListener(this.self, 'moving', ({ passedLatlngs }: { passedLatlngs: any[] }) => {
-        const lngLatsTemp = [] as any[]
-        passedLatlngs.forEach((lngLat) => {
-          lngLatsTemp.push(new LngLat(lngLat.getLng(), lngLat.getLat()))
-        })
+      handle = addListener(this.self, 'moving', ({ passedLatlngs }: { passedLatlngs: any[] }) => {
+        const lngLatsTemp = (passedLatlngs ?? []).map(
+          (lngLat) => new LngLat(lngLat.getLng(), lngLat.getLat()),
+        )
         callback.apply(context, [{ passedPath: lngLatsTemp }])
       })
-    }
-    if (method === 'moveend') {
-      this.listenerMoveend = callback
-      getVendorNamespace('qqmap').event.addListener(this.self, 'moveend', callback)
-    }
-    if (method === 'click') {
-      const fun = (e: any) => {
-        return callback({
-          latLng: new LngLat(e.latLng.lng, e.latLng.lat),
+    } else if (method === 'moveend') {
+      handle = addListener(this.self, 'moveend', (e: any) => callback.call(context, e))
+    } else if (method === 'click') {
+      handle = addListener(this.self, 'click', (e: any) => {
+        const lng = typeof e.latLng.getLng === 'function' ? e.latLng.getLng() : e.latLng.lng
+        const lat = typeof e.latLng.getLat === 'function' ? e.latLng.getLat() : e.latLng.lat
+        return callback.call(context, {
+          latLng: new LngLat(lng, lat),
           pixel: new Pixel(e.pixel.x, e.pixel.y),
         })
-      }
-      getVendorNamespace('qqmap').event.addListener(this.self, 'click', fun)
-      this.clickMoveend = fun
+      })
     }
+    if (!handle) return
+    this.listeners.push({ method, callback, context, handle })
   }
 
   public off(method: string, callback: (e: any) => void, context: any) {
-    if (method === 'moving') {
-      getVendorNamespace('qqmap').event.removeListener(this.listenerMoving)
-      this.listenerMoving = null
-    }
-    if (method === 'moveend') {
-      getVendorNamespace('qqmap').event.removeListener(this.listenerMoveend)
-      this.listenerMoveend = null
-    }
-    if (method === 'click') {
-      getVendorNamespace('qqmap').event.removeListener(this.listenerMoveend)
-      this.clickMoveend = null
-    }
+    const removeListener = getVendorNamespace('qqmap').event.removeListener
+    this.listeners = this.listeners.filter((item) => {
+      const matched =
+        item.method === method &&
+        item.callback === callback &&
+        (context === undefined || item.context === context)
+      if (matched && item.handle) {
+        removeListener(item.handle)
+      }
+      return !matched
+    })
   }
 }

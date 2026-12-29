@@ -10,6 +10,11 @@ export const DEFAULT_AMAP_PLUGINS = ['Geocoder', 'AutoComplete', 'PlaceSearch', 
 
 const g = () => globalThis as unknown as Record<string, any>
 
+export function getVendorSdkCallbackName(vendor: VendorId): string | undefined {
+  if (vendor === 'amap') return undefined
+  return `__sparknest_map_cb_${vendor}`
+}
+
 export interface VendorMeta {
   buildSdkUrl: (key: string, options?: { plugins?: string[] }) => string
   isReady: () => boolean
@@ -29,19 +34,19 @@ export const VENDOR_META: Record<VendorId, VendorMeta> = {
   },
   qqmap: {
     buildSdkUrl: (key) =>
-      `https://map.qq.com/api/js?v=2.exp&callback=qq.maps.__callback&libraries=place&key=${encodeURIComponent(key)}`,
+      `https://map.qq.com/api/js?v=2.exp&callback=${getVendorSdkCallbackName('qqmap')}&libraries=place&key=${encodeURIComponent(key)}`,
     isReady: () => Boolean(g().qq?.maps?.Map),
     getNamespace: () => g().qq.maps,
   },
   google: {
     buildSdkUrl: (key) =>
-      `https://maps.googleapis.com/maps/api/js?language=en-US&region=CN&key=${encodeURIComponent(key)}&callback=google.maps.__callback&libraries=places&v=weekly`,
+      `https://maps.googleapis.com/maps/api/js?language=en-US&region=CN&key=${encodeURIComponent(key)}&callback=${getVendorSdkCallbackName('google')}&libraries=places&v=weekly`,
     isReady: () => Boolean(g().google?.maps?.Map),
     getNamespace: () => g().google.maps,
   },
   bmapgl: {
     buildSdkUrl: (key) =>
-      `https://api.map.baidu.com/api?v=1.0&type=webgl&ak=${encodeURIComponent(key)}&callback=BMapGL.Map.__callback`,
+      `https://api.map.baidu.com/api?v=1.0&type=webgl&ak=${encodeURIComponent(key)}&callback=${getVendorSdkCallbackName('bmapgl')}`,
     isReady: () => Boolean(g().BMapGL?.Map),
     getNamespace: () => g().BMapGL,
   },

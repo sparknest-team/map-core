@@ -3,9 +3,13 @@ import Pixel from './Pixel'
 
 export default {
   convertLngLat(orgLngLat: any) {
-    return new LngLat(orgLngLat.getLng(), orgLngLat.getLat())
+    const lng = typeof orgLngLat.getLng === 'function' ? orgLngLat.getLng() : orgLngLat.lng
+    const lat = typeof orgLngLat.getLat === 'function' ? orgLngLat.getLat() : orgLngLat.lat
+    return new LngLat(lng, lat)
   },
   convertPixel(orgPixel: any) {
-    return new Pixel(orgPixel.getX(), orgPixel.getY())
+    const x = typeof orgPixel.getX === 'function' ? orgPixel.getX() : orgPixel.x
+    const y = typeof orgPixel.getY === 'function' ? orgPixel.getY() : orgPixel.y
+    return new Pixel(x, y)
   },
 }

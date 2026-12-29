@@ -4,7 +4,7 @@
  * - 逆地理三级策略中，厂商直连走高德 REST regeo（output=json，Web 服务 key）。
  */
 import { MapConfigError, MapError } from '../../errors'
-import type { IGeocoder, ISearchService } from '../interface/ISearchService'
+import type { IGeocoder, ISearchService, SearchCompleteCallback } from '../interface/ISearchService'
 import type { SearchServiceOptions } from '../base/SearchServiceBasic'
 import SearchServiceBasic from '../base/SearchServiceBasic'
 import { PoiInfo } from '../base/PoiInfo'
@@ -60,11 +60,15 @@ export default class SearchService extends SearchServiceBasic implements ISearch
     }
   }
 
-  public search(keyword: string): void {
+  public search(keyword: string, complete?: SearchCompleteCallback): void {
     this.keyword = keyword
-    if (!keyword) return
+    if (!keyword) {
+      this.cancelPendingSearch()
+      return
+    }
+    const cb = complete ? this.completeProxy(complete) : this.vendorComplete
     this.scheduleSearch(() => {
-      ;(this.self as any).search(keyword, this.vendorComplete)
+      ;(this.self as any).search(keyword, cb)
     })
   }
 

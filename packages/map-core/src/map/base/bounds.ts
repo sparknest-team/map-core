@@ -1,10 +1,21 @@
 import { getVendorNamespace } from '../vendor-ns'
 import type { ILngLat } from '../interface/ILngLat'
 import type { VendorId } from '../../types'
+import AmapLngLat from '../amap/LngLat'
+import QqmapLngLat from '../qqmap/LngLat'
+import GoogleLngLat from '../google/LngLat'
+import BmapglLngLat from '../bmapgl/LngLat'
+
+const LNGLAT_CTORS: Record<VendorId, new (lng: number, lat: number) => ILngLat> = {
+  amap: AmapLngLat,
+  qqmap: QqmapLngLat,
+  google: GoogleLngLat,
+  bmapgl: BmapglLngLat,
+}
 
 /**
  * 由一组坐标点求外接矩形（东北角 + 西南角）。
- * 返回值使用当前厂商的 LngLat 实现。
+ * 返回值使用当前厂商适配层的 LngLat 包装实例（统一实现 ILngLat）。
  */
 export function getBoundsFromPoints(
   vendor: VendorId,
@@ -13,7 +24,9 @@ export function getBoundsFromPoints(
   if (!points.length) {
     throw new Error('[map-core] getBoundsFromPoints requires at least one point')
   }
-  const LngLat = getVendorNamespace(vendor).LngLat
+  // 校验对应厂商命名空间已注册（未注册时抛 MapNotInitializedError）
+  getVendorNamespace(vendor)
+  const LngLatCtor = LNGLAT_CTORS[vendor]
   let minX = points[0][0]
   let minY = points[0][1]
   let maxX = points[0][0]
@@ -25,7 +38,7 @@ export function getBoundsFromPoints(
     if (lat < minY) minY = lat
   }
   return {
-    northEast: new LngLat(maxX, maxY),
-    southWest: new LngLat(minX, minY),
+    northEast: new LngLatCtor(maxX, maxY),
+    southWest: new LngLatCtor(minX, minY),
   }
 }

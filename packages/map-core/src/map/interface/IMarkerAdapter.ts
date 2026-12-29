@@ -5,16 +5,16 @@ import type { ISize } from './ISize'
 import type { IPixel } from './IPixel'
 
 export interface IMarkerAdapter {
-  onClick?: (e: { latLng: ILngLat, pixel: IPixel }) => void
-  map: IMap
+  onClick?: (e: { latLng: ILngLat; pixel?: IPixel }) => void
+  map?: IMap
   position?: ILngLat
   offset?: IOffset
   content?: string
   icon?: string | {
-    url: string,
-    size?: ISize,
-    anchor?: IPixel,
-    origin?: IPixel,
+    url: string
+    size?: ISize
+    anchor?: IPixel
+    origin?: IPixel
   }
   autoRotation?: boolean
   angle?: number
