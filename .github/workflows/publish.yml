@@ -48,6 +48,10 @@ jobs:
           if [ -n "${NPM_TOKEN:-}" ]; then
             echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" >> ~/.npmrc
           fi
+      - name: Configure git identity for annotated release tags
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
       - name: Snapshot existing git tags
         run: git tag --list | sort > "$RUNNER_TEMP/tags-before.txt"
       - name: Publish to npm
