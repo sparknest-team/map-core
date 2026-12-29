@@ -5,5 +5,5 @@ export interface ISize extends IBase {
 
   getHeight(): number
 
-  toString(): void
+  toString(): string
 }

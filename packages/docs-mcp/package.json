@@ -1,0 +1,49 @@
+{
+  "name": "@sparknest/map-core-mcp",
+  "version": "0.1.0",
+  "description": "Standalone MCP server for @sparknest/map-core guides, API reference, runnable TypeScript demos, coordinate conversions, and @sparknest/area-data adcode fallback lookup.",
+  "keywords": [
+    "mcp",
+    "map-core",
+    "sparknest",
+    "amap",
+    "qqmap",
+    "google-maps",
+    "bmapgl"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sparknest-team/map-core.git",
+    "directory": "packages/docs-mcp"
+  },
+  "type": "module",
+  "bin": {
+    "sparknest-map-core-mcp": "./src/cli.mjs"
+  },
+  "files": [
+    "src",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "prepack": "pnpm build",
+    "build": "node ./scripts/sync-assets.mjs",
+    "start": "node ./src/cli.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@sparknest/area-data": "workspace:*",
+    "@sparknest/map-core": "workspace:*",
+    "zod": "3.25.76"
+  }
+}

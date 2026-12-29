@@ -20,7 +20,7 @@ export default class Size extends Basic implements ISize {
     return this.self.height
   }
 
-  public toString() {
-    this.self.toString()
+  public toString(): string {
+    return this.self?.toString?.() ?? `(${this.getWidth()}, ${this.getHeight()})`
   }
 }

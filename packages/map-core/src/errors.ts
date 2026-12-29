@@ -42,6 +42,5 @@ export class MapLoadTimeoutError extends MapLoadError {
     public readonly timeoutMs: number,
   ) {
     super(vendor, url, `not ready within ${timeoutMs}ms`)
-    this.timeoutMs = timeoutMs
   }
 }

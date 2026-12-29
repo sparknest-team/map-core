@@ -1,19 +1,24 @@
 import LngLat from './LngLat'
 import { getVendorNamespace } from '../vendor-ns'
+import { unwrapVendorLngLat } from '../base/interop'
 import Basic from '../base/Basic'
 import type { IBounds } from '../interface/IBounds'
+import type { ILngLat } from '../interface/ILngLat'
 import type { IMap } from '../interface/IMap'
 import type { PolygonAdapter } from './PolygonAdapter'
 import util from './util'
 import type { IPolygon } from '../interface/IPolygon'
 
 export default class Polygon extends Basic implements IPolygon {
+  public readonly vendor = 'google' as const
   private readonly adapter: {
     paths?: any[]
     path?: any[]
     strokeColor?: string
     strokeOpacity?: number
     strokeWeight?: number
+    fillColor?: string
+    fillOpacity?: number
     map?: any
   }
 
@@ -24,7 +29,7 @@ export default class Polygon extends Basic implements IPolygon {
       this.adapter.map = adapter.map.getOrg()
     }
     if (adapter.path) {
-      const path = adapter.path.map((lngLat: LngLat) => lngLat.getOrg())
+      const path = adapter.path.map((lngLat) => lngLat.getOrg())
       this.adapter.paths = path
       this.adapter.path = path
     }
@@ -37,6 +42,12 @@ export default class Polygon extends Basic implements IPolygon {
     if (adapter.strokeWeight !== undefined) {
       this.adapter.strokeWeight = adapter.strokeWeight
     }
+    if (adapter.fillColor !== undefined) {
+      this.adapter.fillColor = adapter.fillColor
+    }
+    if (adapter.fillOpacity !== undefined) {
+      this.adapter.fillOpacity = adapter.fillOpacity
+    }
     this.self = new (getVendorNamespace('google').Polygon)(this.adapter)
   }
 
@@ -44,16 +55,14 @@ export default class Polygon extends Basic implements IPolygon {
     this.self.setMap(map ? map.getOrg() : null)
   }
 
-  public setPath(lngLats: LngLat[]): void {
-    this.self.setPaths(lngLats.map((lngLat: LngLat) => lngLat.getOrg()))
+  public setPath(lngLats: ILngLat[]): void {
+    this.self.setPaths(lngLats.map((lngLat) => unwrapVendorLngLat(lngLat, 'google', LngLat)))
   }
 
-  public getPath(): LngLat[] {
-    const lngLatsTemp: LngLat[] = []
-    this.self.getPath().forEach((lngLat: any) => {
-      const lng = typeof lngLat.getLng === 'function' ? lngLat.getLng() : lngLat.lng()
-      const lat = typeof lngLat.getLat === 'function' ? lngLat.getLat() : lngLat.lat()
-      lngLatsTemp.push(new LngLat(lng, lat))
+  public getPath(): ILngLat[] {
+    const lngLatsTemp: ILngLat[] = []
+    this.self.getPath().forEach((pt: any) => {
+      lngLatsTemp.push(LngLat.fromNative(pt))
     })
     return lngLatsTemp
   }

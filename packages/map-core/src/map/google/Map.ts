@@ -1,12 +1,14 @@
 import { getVendorNamespace } from '../vendor-ns'
 import { getBoundsFromPoints } from '../base/bounds'
-import { unwrapVendorLngLat } from '../base/interop'
+import { createClickPayload, unwrapVendorLngLat } from '../base/interop'
+import { computeDistanceMeters } from '../base/location'
+import { runSdkGeocoder } from '../base/sdk-geocoder'
+import { getVendorCoordinateType } from '../base/vendor-coord'
 import util from './util'
 import LngLat from './LngLat'
 import Pixel from './Pixel'
-import Bounds from './Bounds'
 import Basic from '../base/Basic'
-import type { ILngLat, IMap, IMapAdapter } from '../interface'
+import type { GeocoderRequestOptions, IBounds, IGeocoder, ILngLat, IMap, IMapAdapter, IPixel } from '../interface'
 import Marker from './Marker'
 import Polyline from './Polyline'
 import { styles } from './styles'
@@ -21,6 +23,7 @@ interface GoogleListenerRecord {
 
 export default class Map extends Basic implements IMap {
   public readonly vendor = 'google' as const
+
   static get defaultAdapter() {
     return {}
   }
@@ -70,16 +73,20 @@ export default class Map extends Basic implements IMap {
 
     let container: HTMLElement | null | undefined
     if (typeof adapter.container === 'string') {
-      container = document.getElementById(adapter.container)
+      container = typeof document !== 'undefined' ? document.getElementById(adapter.container) : null
       container?.classList.add('sparknest-map-wrapper', 'google-map-wrapper')
-    } else if (adapter.container instanceof HTMLElement) {
+    } else if (typeof HTMLElement !== 'undefined' && adapter.container instanceof HTMLElement) {
       adapter.container.classList.add('sparknest-map-wrapper', 'google-map-wrapper')
       container = adapter.container
     }
     this.self = new (getVendorNamespace('google').Map)(container, params)
     // google SDK（v=weekly）异步初始化：首帧渲染前 getCenter() 返回 undefined，
     // 因此初始中心缓存调用方传入值，getCenter() 未就绪时回退缓存
-    this.center = adapter.center as LngLat
+    this.center = adapter.center
+      ? adapter.center instanceof LngLat
+        ? adapter.center
+        : new LngLat(adapter.center.getLng(), adapter.center.getLat())
+      : (undefined as unknown as LngLat)
   }
 
   public setMapCache(cache: Marker | Polyline) {
@@ -102,14 +109,15 @@ export default class Map extends Basic implements IMap {
     }
   }
 
-  public getDistance(lngLat1: LngLat, lngLat2: LngLat) {
-    const lngLat1Local = lngLat1.getOrg()
-    const lngLat2Local = lngLat2.getOrg()
+  public getDistance(lngLat1: ILngLat, lngLat2: ILngLat): number {
     const spherical = getVendorNamespace('google').geometry?.spherical
     if (spherical?.computeDistanceBetween) {
-      return spherical.computeDistanceBetween(lngLat1Local, lngLat2Local)
+      return spherical.computeDistanceBetween(
+        unwrapVendorLngLat(lngLat1, 'google', LngLat),
+        unwrapVendorLngLat(lngLat2, 'google', LngLat),
+      )
     }
-    return lngLat1Local.distance(lngLat2Local)
+    return computeDistanceMeters(lngLat1.getLng(), lngLat1.getLat(), lngLat2.getLng(), lngLat2.getLat())
   }
 
   public addControl(_type: string) {}
@@ -126,7 +134,7 @@ export default class Map extends Basic implements IMap {
     }
   }
 
-  public on(method: string, callback: (e?: any) => void, context: any) {
+  public on(method: string, callback: (e?: any) => void, context?: any) {
     const record: GoogleListenerRecord = { method, callback, context, handle: null }
     if (method === 'tilesloaded') {
       record.handle = this.self.addListener('tilesloaded', () => callback.apply(context))
@@ -138,7 +146,7 @@ export default class Map extends Basic implements IMap {
         if (this.center && nextCenter && this.center.equals(nextCenter)) {
           return
         }
-        this.center = nextCenter
+        this.center = nextCenter as LngLat
         if (record.timer) clearTimeout(record.timer)
         record.timer = setTimeout(() => {
           record.timer = undefined
@@ -148,11 +156,11 @@ export default class Map extends Basic implements IMap {
     } else if (method === 'click') {
       record.handle = this.self.addListener('click', (e: any) => {
         if (e?.latLng) {
-          const lng = typeof e.latLng.lng === 'function' ? e.latLng.lng() : e.latLng.lng
-          const lat = typeof e.latLng.lat === 'function' ? e.latLng.lat() : e.latLng.lat
-          callback.apply(context, [{ lngLat: new LngLat(lng, lat) }] as any)
+          const pt = LngLat.fromNative(e.latLng)
+          const px = e?.pixel ? new Pixel(e.pixel.x, e.pixel.y) : undefined
+          callback.call(context, createClickPayload(pt, px, e))
         } else {
-          callback.apply(context, [e] as any)
+          callback.call(context, e)
         }
       })
     } else {
@@ -161,7 +169,7 @@ export default class Map extends Basic implements IMap {
     this.listeners.push(record)
   }
 
-  public off(method: string, callback: (e?: any) => void, context: any) {
+  public off(method: string, callback: (e?: any) => void, context?: any) {
     this.listeners = this.listeners.filter((item) => {
       const matched =
         item.method === method &&
@@ -193,7 +201,7 @@ export default class Map extends Basic implements IMap {
 
   public clearInfoWindow() {}
 
-  public getZoom() {
+  public getZoom(): number {
     return this.self.getZoom()
   }
 
@@ -206,13 +214,12 @@ export default class Map extends Basic implements IMap {
     this.self.setCenter(unwrapVendorLngLat(lngLat, 'google', LngLat))
   }
 
-  public getCenter() {
+  public getCenter(): ILngLat {
     const lngLatLocal = this.self.getCenter()
-    // SDK 未完成首次渲染时 getCenter() 为 undefined，回退到缓存中心
     if (!lngLatLocal || typeof lngLatLocal.lng !== 'function') {
       return this.center
     }
-    const result = new LngLat(lngLatLocal.lng(), lngLatLocal.lat())
+    const result = LngLat.fromNative(lngLatLocal)
     this.center = result
     return result
   }
@@ -221,11 +228,11 @@ export default class Map extends Basic implements IMap {
     return this.self.getDiv ? this.self.getDiv() : this.self.getContainer()
   }
 
-  public getBounds() {
+  public getBounds(): IBounds {
     return util.convertBounds(this.self.getBounds())
   }
 
-  public setBounds(bounds: Bounds) {
+  public setBounds(bounds: IBounds) {
     this.self.fitBounds(bounds.getOrg())
   }
 
@@ -233,35 +240,56 @@ export default class Map extends Basic implements IMap {
     return getBoundsFromPoints('google', points)
   }
 
-  public geocoder(lngLat: LngLat) {
-    return new Promise((resolve, reject) => {
-      const geocoder = new (getVendorNamespace('google').Geocoder)()
-      geocoder.geocode({ location: lngLat.getOrg() }, (results: any, status: any) => {
-        if (status === 'OK' && results?.[0]) {
-          const select = results[0]
-          resolve({
-            address: select.formatted_address,
-            addressComponent: {
-              country: null,
-              province: null,
-              city: null,
-              district: null,
-              street: null,
-              streetNumber: null,
-            },
-          })
-        } else {
-          reject(new Error(`geocoder error${status ? `: ${status}` : ''}`))
-        }
-      })
+  public geocoder(lngLat: ILngLat, options?: GeocoderRequestOptions): Promise<IGeocoder> {
+    return runSdkGeocoder('google', lngLat.getLng(), lngLat.getLat(), {
+      signal: options?.signal,
+      coordinateType: getVendorCoordinateType('google'),
     })
   }
 
-  public fromPixelToLngLat(pixel: Pixel) {
-    return util.convertLngLat(this.self.pixelToLngLat(pixel.getOrg(), this.self.getZoom()))
+  public fromPixelToLngLat(pixel: IPixel): ILngLat {
+    const proj = this.self.getProjection?.()
+    const bounds = this.self.getBounds?.()
+    const zoom = this.self.getZoom?.()
+    if (proj && bounds && typeof zoom === 'number') {
+      const ns = getVendorNamespace('google')
+      const ne = bounds.getNorthEast()
+      const sw = bounds.getSouthWest()
+      const topRight = proj.fromLatLngToPoint(ne)
+      const bottomLeft = proj.fromLatLngToPoint(sw)
+      const scale = 2 ** zoom
+      const worldPoint = new ns.Point(
+        pixel.getX() / scale + bottomLeft.x,
+        pixel.getY() / scale + topRight.y,
+      )
+      return util.convertLngLat(proj.fromPointToLatLng(worldPoint))
+    }
+    if (typeof this.self.pixelToLngLat === 'function') {
+      return util.convertLngLat(this.self.pixelToLngLat(pixel.getOrg(), zoom))
+    }
+    throw new Error('[map-core] google map projection is not ready yet (wait for tilesloaded)')
   }
 
-  public formLngLatToPixel(lngLat: LngLat) {
-    return util.convertPixel(this.self.lnglatToPixel(lngLat.getOrg(), this.self.getZoom()))
+  public fromLngLatToPixel(lngLat: ILngLat): IPixel {
+    const proj = this.self.getProjection?.()
+    const bounds = this.self.getBounds?.()
+    const zoom = this.self.getZoom?.()
+    const nativePt = unwrapVendorLngLat(lngLat, 'google', LngLat)
+    if (proj && bounds && typeof zoom === 'number') {
+      const ne = bounds.getNorthEast()
+      const sw = bounds.getSouthWest()
+      const topRight = proj.fromLatLngToPoint(ne)
+      const bottomLeft = proj.fromLatLngToPoint(sw)
+      const scale = 2 ** zoom
+      const worldPoint = proj.fromLatLngToPoint(nativePt)
+      return new Pixel(
+        (worldPoint.x - bottomLeft.x) * scale,
+        (worldPoint.y - topRight.y) * scale,
+      )
+    }
+    if (typeof this.self.lnglatToPixel === 'function') {
+      return util.convertPixel(this.self.lnglatToPixel(nativePt, zoom))
+    }
+    throw new Error('[map-core] google map projection is not ready yet (wait for tilesloaded)')
   }
 }

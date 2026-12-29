@@ -15,8 +15,14 @@ export function getVendorSdkCallbackName(vendor: VendorId): string | undefined {
   return `__sparknest_map_cb_${vendor}`
 }
 
+export interface VendorUrlOptions {
+  plugins?: string[]
+  language?: string
+  region?: string
+}
+
 export interface VendorMeta {
-  buildSdkUrl: (key: string, options?: { plugins?: string[] }) => string
+  buildSdkUrl: (key: string, options?: VendorUrlOptions) => string
   isReady: () => boolean
   getNamespace: () => VendorNamespace
 }
@@ -34,13 +40,21 @@ export const VENDOR_META: Record<VendorId, VendorMeta> = {
   },
   qqmap: {
     buildSdkUrl: (key) =>
-      `https://map.qq.com/api/js?v=2.exp&callback=${getVendorSdkCallbackName('qqmap')}&libraries=place&key=${encodeURIComponent(key)}`,
+      `https://map.qq.com/api/js?v=2.exp&callback=${getVendorSdkCallbackName('qqmap')}&libraries=place,geometry&key=${encodeURIComponent(key)}`,
     isReady: () => Boolean(g().qq?.maps?.Map),
     getNamespace: () => g().qq.maps,
   },
   google: {
-    buildSdkUrl: (key) =>
-      `https://maps.googleapis.com/maps/api/js?language=en-US&region=CN&key=${encodeURIComponent(key)}&callback=${getVendorSdkCallbackName('google')}&libraries=places&v=weekly`,
+    buildSdkUrl: (key, options) => {
+      const params = new URLSearchParams()
+      if (options?.language) params.set('language', options.language)
+      if (options?.region) params.set('region', options.region)
+      params.set('key', key)
+      params.set('callback', getVendorSdkCallbackName('google')!)
+      params.set('libraries', 'places,geometry')
+      params.set('v', 'weekly')
+      return `https://maps.googleapis.com/maps/api/js?${params.toString()}`
+    },
     isReady: () => Boolean(g().google?.maps?.Map),
     getNamespace: () => g().google.maps,
   },

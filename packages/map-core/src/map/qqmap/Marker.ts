@@ -1,5 +1,5 @@
 import { getVendorNamespace } from '../vendor-ns'
-import { unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
+import { createClickPayload, unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
 import util from './util'
 import Map from './Map'
 import LngLat from './LngLat'
@@ -133,33 +133,28 @@ export default class Marker extends Basic implements IMarker {
     this.self.moveTo(lngLat.getOrg(), time)
   }
 
-  public on(method: string, callback: (e: any) => void, context: any) {
+  public on(method: string, callback: (e: any) => void, context?: any) {
     const addListener = getVendorNamespace('qqmap').event.addListener
     let handle: any
     if (method === 'moving') {
       handle = addListener(this.self, 'moving', ({ passedLatlngs }: { passedLatlngs: any[] }) => {
-        const lngLatsTemp = (passedLatlngs ?? []).map(
-          (lngLat) => new LngLat(lngLat.getLng(), lngLat.getLat()),
-        )
+        const lngLatsTemp = (passedLatlngs ?? []).map((pt) => LngLat.fromNative(pt))
         callback.apply(context, [{ passedPath: lngLatsTemp }])
       })
     } else if (method === 'moveend') {
       handle = addListener(this.self, 'moveend', (e: any) => callback.call(context, e))
     } else if (method === 'click') {
       handle = addListener(this.self, 'click', (e: any) => {
-        const lng = typeof e.latLng.getLng === 'function' ? e.latLng.getLng() : e.latLng.lng
-        const lat = typeof e.latLng.getLat === 'function' ? e.latLng.getLat() : e.latLng.lat
-        return callback.call(context, {
-          latLng: new LngLat(lng, lat),
-          pixel: new Pixel(e.pixel.x, e.pixel.y),
-        })
+        const pt = LngLat.fromNative(e.latLng)
+        const px = e.pixel ? new Pixel(e.pixel.x, e.pixel.y) : undefined
+        return callback.call(context, createClickPayload(pt, px, e))
       })
     }
     if (!handle) return
     this.listeners.push({ method, callback, context, handle })
   }
 
-  public off(method: string, callback: (e: any) => void, context: any) {
+  public off(method: string, callback: (e: any) => void, context?: any) {
     const removeListener = getVendorNamespace('qqmap').event.removeListener
     this.listeners = this.listeners.filter((item) => {
       const matched =

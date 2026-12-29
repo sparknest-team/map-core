@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@sparknest/map-core 文档与多场景实测台</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand-box">
+        <span class="brand-title">@sparknest/map-core</span>
+        <span class="brand-ver" id="sdk-ver">v0.2.0</span>
+        <span class="status-pill" id="sdk-status-pill">就绪</span>
+      </div>
+      <div class="toolbar-right">
+        <div class="vendor-seg" id="global-vendor-seg">
+          <button data-vendor="amap" class="active">高德 AMap</button>
+          <button data-vendor="qqmap">腾讯 QQMap</button>
+          <button data-vendor="google">Google Maps</button>
+          <button data-vendor="bmapgl">百度 BMapGL</button>
+        </div>
+        <select id="global-crs-select" title="全局对外交互坐标系">
+          <option value="">坐标系: 厂商默认</option>
+          <option value="gcj02">坐标系: gcj02</option>
+          <option value="wgs84">坐标系: wgs84</option>
+          <option value="bd09">坐标系: bd09</option>
+        </select>
+        <button id="toggle-keys-btn">密钥与全局参数</button>
+      </div>
+    </header>
+
+    <section class="key-drawer" id="key-drawer">
+      <div class="key-grid">
+        <div class="key-field">
+          <label id="lbl-amap">高德 AMap Key</label>
+          <input id="inp-key-amap" placeholder="读取 .env.development.local 或在此覆盖" />
+        </div>
+        <div class="key-field">
+          <label id="lbl-amap-sec">高德 securityJsCode</label>
+          <input id="inp-sec-amap" placeholder="开发环境安全密钥" />
+        </div>
+        <div class="key-field">
+          <label id="lbl-qqmap">腾讯 QQMap Key</label>
+          <input id="inp-key-qqmap" placeholder="读取 .env.development.local 或在此覆盖" />
+        </div>
+        <div class="key-field">
+          <label id="lbl-google">Google Maps Key</label>
+          <input id="inp-key-google" placeholder="读取 .env.development.local 或在此覆盖" />
+        </div>
+        <div class="key-field">
+          <label>Google 语言 (language)</label>
+          <select id="inp-lang-google">
+            <option value="zh-CN">zh-CN (中文)</option>
+            <option value="en-US">en-US (English)</option>
+            <option value="ja">ja (日本語)</option>
+          </select>
+        </div>
+        <div class="key-field">
+          <label id="lbl-bmapgl">百度 BMapGL AK</label>
+          <input id="inp-key-bmapgl" placeholder="填入百度 WebGL AK" />
+        </div>
+        <div class="key-field">
+          <button id="save-keys-btn" class="primary">保存密钥并刷新生效</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="app-shell">
+      <aside class="sidebar" id="sidebar-nav"></aside>
+      <main class="content-area" id="main-outlet"></main>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

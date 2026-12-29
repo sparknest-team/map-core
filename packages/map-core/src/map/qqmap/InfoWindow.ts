@@ -1,24 +1,30 @@
-import type {IInfoWindow} from '../interface/IInfoWindow'
+import type { IInfoWindow } from '../interface/IInfoWindow'
+import type { ILngLat } from '../interface/ILngLat'
+import type { IMap } from '../interface/IMap'
+import type { IOffset } from '../interface/IOffset'
 import LngLat from './LngLat'
 import { getVendorNamespace } from '../vendor-ns'
+import { unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
 import Basic from '../base/Basic'
 import type InfoWindowAdapter from './InfoWindowAdapter'
-import Offset from './Offset'
-import Map from './Map'
+import { ensureOverlayInfoWindowCtor } from './custom/OverlayInfoWindow'
 import util from './util'
 import Pixel from './Pixel'
 
 export default class InfoWindow extends Basic implements IInfoWindow {
+  public readonly vendor = 'qqmap' as const
   private autoAdjust: boolean = false
-  private map!: Map
+  private map?: IMap
 
   constructor(adapter: InfoWindowAdapter) {
     super()
     this.autoAdjust = adapter.autoAdjust || this.autoAdjust
     this.map = adapter.map
-    this.self = new (getVendorNamespace('qqmap').OverlayInfoWindow)(this.getDefault(adapter))
+    const ns = getVendorNamespace('qqmap')
+    const OverlayCtor = ensureOverlayInfoWindowCtor(ns)
+    this.self = new OverlayCtor(this.getDefault(adapter))
     if (adapter.map) {
-      this.self.setMap(this.map.getOrg())
+      this.self.setMap?.(unwrapVendorMap(adapter.map, 'qqmap'))
     }
   }
 
@@ -39,19 +45,20 @@ export default class InfoWindow extends Basic implements IInfoWindow {
     this.self.setContent(content)
   }
 
-  public setPosition(lngLat: LngLat): void {
-    this.self.setPosition(lngLat.getOrg())
+  public setPosition(lngLat: ILngLat): void {
+    this.self.setPosition(unwrapVendorLngLat(lngLat, 'qqmap', LngLat))
   }
 
-  public getPosition(): LngLat {
+  public getPosition(): ILngLat {
     return util.convertLngLat(this.self.getPosition())
   }
 
-  public setMap(map: Map): void {
+  public setMap(map: IMap | null): void {
+    this.map = map ?? undefined
     if (map) {
-      this.self.setMap(map.getOrg())
+      this.self.setMap?.(unwrapVendorMap(map, 'qqmap'))
     } else {
-      this.self.setMap(null)
+      this.self.setMap?.(null)
     }
   }
 
@@ -67,11 +74,11 @@ export default class InfoWindow extends Basic implements IInfoWindow {
     return this.autoAdjust
   }
 
-  public setOffset(offset: Offset) {
+  public setOffset(offset: IOffset) {
     this.self.setOffset(offset)
   }
 
-  private getDefault(adapter: InfoWindowAdapter): InfoWindowAdapter {
+  private getDefault(adapter: InfoWindowAdapter): any {
     const params: any = {
       autoAdjust: adapter.autoAdjust || this.autoAdjust,
     }
@@ -85,7 +92,7 @@ export default class InfoWindow extends Basic implements IInfoWindow {
       params.content = adapter.content
     }
     if (adapter.position) {
-      params.position = adapter.position.getOrg()
+      params.position = unwrapVendorLngLat(adapter.position, 'qqmap', LngLat)
     }
     if (adapter.position) {
       params.onInit = () => {
@@ -96,7 +103,7 @@ export default class InfoWindow extends Basic implements IInfoWindow {
   }
 
   private autoAdjustWindow() {
-    if (this.autoAdjust) {
+    if (this.autoAdjust && this.map) {
       const overlayProjection = this.self.getProjection()
       // 返回覆盖物容器的相对像素坐标
       const pixelOrg = overlayProjection.fromLatLngToDivPixel(this.map.getCenter().getOrg())

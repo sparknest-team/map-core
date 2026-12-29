@@ -1,3 +1,5 @@
+import { ensureInfoWindowStyle } from '../../../style/inject-style'
+
 function updateDom(contentWrapper: HTMLDivElement, content: any) {
   if (typeof content === 'string') {
     contentWrapper.innerHTML = content
@@ -47,8 +49,23 @@ function setOffset(that: any) {
   }
 }
 
+export function ensureOverlayInfoWindowCtor(ns: Record<string, any>): any {
+  ensureInfoWindowStyle()
+  if (ns.OverlayInfoWindow) return ns.OverlayInfoWindow
+  const Overlay = ns.Overlay ?? class {}
+  const ctor = function (this: any, adapter: any) {
+    this.adapter = adapter
+  } as any
+  ctor.prototype = new Overlay()
+  ctor.constructor = ctor
+  Object.assign(ctor.prototype, OverlayInfoWindow)
+  ns.OverlayInfoWindow = ctor
+  return ctor
+}
+
 export const OverlayInfoWindow: any = {
   construct() {
+    ensureInfoWindowStyle()
     this.adapter.arrowOrientation = this.adapter.arrowOrientation || 'BC'
     this.contentWrapper = document.createElement('div')
     const contentWrapper = this.contentWrapper

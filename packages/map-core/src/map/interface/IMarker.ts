@@ -13,6 +13,12 @@ export interface IMarker extends IBase {
 
   setMap(map: IMap | null): void
 
+  on(method: string, callback: (e: any) => void, context?: any): void
+
+  off(method: string, callback: (e: any) => void, context?: any): void
+
+  moveTo?(lngLat: ILngLat, time: number): void
+
   resumeMove(): void
 
   stopMove(): void

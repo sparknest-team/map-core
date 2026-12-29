@@ -1,5 +1,5 @@
 import { getVendorNamespace } from '../vendor-ns'
-import { unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
+import { createClickPayload, unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
 import type { IMarker } from '../interface/IMarker'
 import Basic from '../base/Basic'
 import LngLat from './LngLat'
@@ -118,22 +118,21 @@ export default class Marker extends Basic implements IMarker {
     throw new Error('not supported by google maps Marker')
   }
 
-  public on(method: string, callback: (e: any) => void, context: any) {
+  public on(method: string, callback: (e: any) => void, context?: any) {
     if (method === 'moving' || method === 'moveend') {
       throw new Error(`"${method}" is not supported by google maps Marker`)
     }
     if (method === 'click') {
       const handle = this.self.addListener('click', (e: any) => {
-        return callback.call(context, {
-          latLng: new LngLat(e.latLng.lng(), e.latLng.lat()),
-          pixel: e.pixel ? new Pixel(e.pixel.x, e.pixel.y) : undefined,
-        })
+        const pt = LngLat.fromNative(e.latLng)
+        const px = e?.pixel ? new Pixel(e.pixel.x, e.pixel.y) : undefined
+        return callback.call(context, createClickPayload(pt, px, e))
       })
       this.listeners.push({ method, callback, context, handle })
     }
   }
 
-  public off(method: string, callback: (e: any) => void, context: any) {
+  public off(method: string, callback: (e: any) => void, context?: any) {
     this.listeners = this.listeners.filter((item) => {
       const matched =
         item.method === method &&

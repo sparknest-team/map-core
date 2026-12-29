@@ -1,10 +1,17 @@
 import { MapConfigError } from '../../errors'
+export { createAdcodeResolver } from './adcode-resolver'
+export type {
+  AdcodeResolveContext,
+  AdcodeResolver,
+  MapRegionFieldNames,
+  MapRegionOption,
+} from './adcode-resolver'
 
-// 椭球与圆周常量
-const x_PI = (3.14159265358979324 * 3000.0) / 180.0
-const PI = 3.1415926535897932384626
+// 椭球与圆周常量（IEEE-754 64 位精确表示）
+const PI = Math.PI
+const x_PI = (PI * 3000.0) / 180.0
 const a = 6378245.0
-const ee = 0.00669342162296594323
+const ee = 0.006693421622965943
 
 export type CoordinateSystem = 'bd09' | 'gcj02' | 'wgs84'
 
@@ -124,6 +131,45 @@ export const transformlat = ([lng, lat]: number[]): number => {
       2.0) /
     3.0
   return ret
+}
+
+const EARTH_RADIUS_METERS = 6378137
+
+/**
+ * 球面两点大圆距离（Haversine 公式，单位：米）。
+ * 用于各厂商 geometry 插件未就绪时的零依赖精确测距兜底。
+ */
+export const computeDistanceMeters = (
+  lng1: number,
+  lat1: number,
+  lng2: number,
+  lat2: number,
+): number => {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const aVal =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2
+  return 2 * EARTH_RADIUS_METERS * Math.asin(Math.min(1, Math.sqrt(aVal)))
+}
+
+/**
+ * 按东向 / 北向米数偏移经纬度，返回新的 `[lng, lat]`。
+ */
+export const offsetLngLatMeters = (
+  lng: number,
+  lat: number,
+  eastMeters: number,
+  northMeters: number,
+): [number, number] => {
+  const dLat = (northMeters / EARTH_RADIUS_METERS) * (180 / Math.PI)
+  const cosLat = Math.cos((lat * Math.PI) / 180)
+  const dLng =
+    Math.abs(cosLat) < 1e-12
+      ? 0
+      : (eastMeters / (EARTH_RADIUS_METERS * cosLat)) * (180 / Math.PI)
+  return [+lng + dLng, +lat + dLat]
 }
 
 export const transformlng = ([lng, lat]: number[]): number => {

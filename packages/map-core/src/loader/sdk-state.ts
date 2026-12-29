@@ -1,4 +1,6 @@
 import { clearVendorNamespaces } from '../map/vendor-ns'
+import { resetVendorAdcodeResolvers } from '../map/base/adcode-resolver'
+import { resetVendorCoordinateTypes } from '../map/base/vendor-coord'
 import type { VendorId } from '../types'
 
 /**
@@ -74,10 +76,14 @@ export function resetSdkState(vendor?: VendorId): void {
       latestState = { status: 'not-loaded' }
     }
     clearVendorNamespaces(vendor)
+    resetVendorCoordinateTypes(vendor)
+    resetVendorAdcodeResolvers(vendor)
     return
   }
   vendorStates.clear()
   latestState = { status: 'not-loaded' }
   listeners.clear()
   clearVendorNamespaces()
+  resetVendorCoordinateTypes()
+  resetVendorAdcodeResolvers()
 }

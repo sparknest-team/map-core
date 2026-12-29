@@ -13,7 +13,7 @@ export interface IPolyline extends IBase {
 
   setStrokeColor(color: string): void
 
-  getStrokeColor(color: string): void
+  getStrokeColor(): string
 
   setStrokeOpacity(opacity: number): void
 

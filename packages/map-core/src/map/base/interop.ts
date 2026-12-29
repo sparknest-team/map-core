@@ -1,12 +1,13 @@
 import { MapConfigError } from '../../errors'
 import type { VendorId } from '../../types'
 import type { ILngLat } from '../interface/ILngLat'
-import type { IMap } from '../interface/IMap'
+import type { IMap, MapClickEvent } from '../interface/IMap'
+import type { IPixel } from '../interface/IPixel'
 
 /**
  * 提取目标厂商原生坐标对象：
  * - 同厂商实例直接取 `getOrg()`（零额外开销）；
- * - 跨厂商传入的 `ILngLat`（多厂商并存时共享坐标值对象）自动按 `getLng()/getLat()` 转为当前厂商原生坐标，避免原生对象串入异构 SDK 崩溃。
+ * - 跨厂商传入的 `ILngLat`（多厂商并存时共享坐标值对象）自动按 `getLng()/getLat()` 转为当前厂商原生坐标。
  */
 export function unwrapVendorLngLat<T extends ILngLat>(
   point: ILngLat,
@@ -33,4 +34,22 @@ export function unwrapVendorMap(map: IMap, expectedVendor: VendorId): any {
     )
   }
   return map.getOrg()
+}
+
+/**
+ * 构造统一的地图与覆盖物点击事件载荷。
+ */
+export function createClickPayload(
+  lngLat: ILngLat,
+  pixel?: IPixel,
+  originalEvent?: any,
+): MapClickEvent {
+  return {
+    lngLat,
+    lng: lngLat.getLng(),
+    lat: lngLat.getLat(),
+    pixel,
+    latLng: lngLat,
+    originalEvent,
+  }
 }

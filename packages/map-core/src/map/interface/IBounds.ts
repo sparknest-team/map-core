@@ -12,7 +12,7 @@ export interface IBounds extends IBase {
 
   getNorthEast(): ILngLat
 
-  toString(): void
+  toString(): string
 
   extend(lngLat: ILngLat): IBounds
 }

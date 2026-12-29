@@ -1,140 +1,351 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
-import SearchService from '../src/map/amap/SearchService'
-import type { RequestAdapter } from '../src/request/adapter'
+import AmapSearchService from '../src/map/amap/SearchService'
+import QqmapSearchService from '../src/map/qqmap/SearchService'
+import GoogleSearchService from '../src/map/google/SearchService'
+import BmapglSearchService from '../src/map/bmapgl/SearchService'
+import AmapMap from '../src/map/amap/Map'
+import AmapLngLat from '../src/map/amap/LngLat'
+import { createAdcodeResolver, resetVendorAdcodeResolvers } from '../src/map/base/adcode-resolver'
+import { resetVendorCoordinateTypes } from '../src/map/base/vendor-coord'
 import { setVendorNamespace, clearVendorNamespaces } from '../src/map/vendor-ns'
-import { MapConfigError } from '../src/errors'
+import { MapConfigError, MapError } from '../src/errors'
 
-function setupFakeAmapNamespace() {
-  setVendorNamespace('amap', {
-    AutoComplete: class {
-      search = vi.fn()
-      setPageCapacity = vi.fn()
-      setPageIndex = vi.fn()
-    },
-  })
-}
-
-function makeRecorderAdapter(body: any) {
-  const calls: Array<{ method: string; url: string; params: any }> = []
-  const adapter: RequestAdapter = {
-    get: async (url, options) => {
-      calls.push({ method: 'get', url, params: options?.params })
-      return body
-    },
-    post: async (url, options) => {
-      calls.push({ method: 'post', url, params: options?.params })
-      return body
-    },
-  }
-  return { adapter, calls }
-}
-
-describe('geocoder three-tier strategy (amap SearchService)', () => {
+describe('geocoder two-tier strategy (handler + 4-vendor built-in JSAPI Geocoder + pluggable adcodeResolver)', () => {
   beforeEach(() => {
-    setupFakeAmapNamespace()
     vi.useFakeTimers()
   })
+
   afterEach(() => {
     clearVendorNamespaces()
+    resetVendorCoordinateTypes()
+    resetVendorAdcodeResolvers()
+    delete (globalThis as Record<string, unknown>).TMap
     vi.useRealTimers()
   })
 
-  it('rejects with MapConfigError when no tier is configured', async () => {
-    const service = new SearchService()
-    await expect(service.geocoder(116, 39)).rejects.toBeInstanceOf(MapConfigError)
-  })
-
-  it('tier 1: handler takes precedence and returns immediately (no debounce)', async () => {
-    const service = new SearchService({
+  it('tier 1: handler takes precedence, receives AbortSignal, and normalizes coordinates', async () => {
+    setVendorNamespace('amap', { AutoComplete: class {} })
+    let receivedSignal: AbortSignal | undefined
+    const service = new AmapSearchService({
       geocoder: {
-        handler: async () => ({ address: 'handler-address', city: '北京' }),
-        endpoint: '/should-not-be-called',
+        handler: async (_lng, _lat, ctx) => {
+          receivedSignal = ctx.signal
+          return { address: 'handler-address', name: 'handler-poi', city: '北京市', adcode: '110101' }
+        },
       },
     })
-    const promise = service.geocoder(116.1, 39.1)
-    const result = await promise
+    const ac = new AbortController()
+    const result = await service.geocoder(116.1, 39.1, { signal: ac.signal })
+    expect(receivedSignal).toBe(ac.signal)
     expect(result.address).toBe('handler-address')
-    expect(result.city).toBe('北京')
-    // 经纬度以调用方原始值为准
+    expect(result.name).toBe('handler-poi')
     expect(result.longitude).toBe(116.1)
     expect(result.latitude).toBe(39.1)
   })
 
-  it('tier 2: endpoint goes through request adapter with location params', async () => {
-    const { adapter, calls } = makeRecorderAdapter({
-      data: { address: 'ep-address', poi: 'ep-name', area_code: '110101', city: '北京市' },
-    })
-    const service = new SearchService({ request: adapter, geocoder: { endpoint: '/api/map/rgeo' } })
-    const pending = service.geocoder(116.2, 39.2)
-    await vi.advanceTimersByTimeAsync(250)
-    const result = await pending
-    expect(calls).toHaveLength(1)
-    expect(calls[0].url).toBe('/api/map/rgeo')
-    expect(calls[0].params.location).toBe('39.2,116.2')
-    expect(result.address).toBe('ep-address')
-    expect(result.name).toBe('ep-name')
-    expect(result.adcode).toBe('110101')
+  it('rejects with MapConfigError only when sdk: false and no handler is provided', async () => {
+    setVendorNamespace('amap', {})
+    const service = new AmapSearchService({ geocoder: { sdk: false } })
+    await expect(service.geocoder(116, 39)).rejects.toBeInstanceOf(MapConfigError)
   })
 
-  it('tier 2: coalesces concurrent calls into one request and shares the result', async () => {
-    const { adapter, calls } = makeRecorderAdapter({ data: { address: 'shared' } })
-    const service = new SearchService({ request: adapter, geocoder: { endpoint: '/api/map/rgeo' } })
-    const p1 = service.geocoder(116, 39)
-    const p2 = service.geocoder(116, 39)
-    await vi.advanceTimersByTimeAsync(250)
-    expect(await p1).toEqual(await p2)
-    expect(calls).toHaveLength(1)
-  })
-
-  it('tier 2: throws MapConfigError when request adapter is missing', async () => {
-    const service = new SearchService({ geocoder: { endpoint: '/api/map/rgeo' } })
-    // 先挂断言再推进时钟，避免 reject 发生在 handler 挂接前造成 unhandledRejection
-    const assertion = expect(service.geocoder(116, 39)).rejects.toBeInstanceOf(MapConfigError)
-    await vi.advanceTimersByTimeAsync(250)
-    await assertion
-  })
-
-  it('tier 3: vendorDirect builds amap REST request and maps regeo response', async () => {
-    const { adapter, calls } = makeRecorderAdapter({
-      infocode: '10000',
-      regeocode: {
-        addressComponent: {
-          province: '北京市',
-          city: '',
-          district: '东城区',
-          adcode: '110101',
-          streetNumber: { street: '长安街', number: '1号' },
+  it('amap built-in JSAPI Geocoder: resolves municipality without duplicate prefix, extracts AOI/POI name, coalesces debounced calls, and supports bd09 coordinateType', async () => {
+    let receivedTarget: any
+    const getAddressSpy = vi.fn((pt: any, cb: (...args: any[]) => void) => {
+      receivedTarget = pt
+      cb('complete', {
+        info: 'OK',
+        regeocode: {
+          formattedAddress: '北京市东城区东华门街道天安门广场',
+          aois: [{ name: '天安门广场' }],
+          addressComponent: {
+            province: '北京市',
+            city: [],
+            district: '东城区',
+            adcode: '110101',
+            street: '东长安街',
+            streetNumber: '1号',
+          },
         },
+      })
+    })
+    setVendorNamespace('amap', {
+      LngLat: class {
+        constructor(public lng: number, public lat: number) {}
+        getLng() { return this.lng }
+        getLat() { return this.lat }
+      },
+      Map: class {
+        on() {}
+        off() {}
+      },
+      Geocoder: class {
+        constructor(public opts: any) {}
+        getAddress = getAddressSpy
       },
     })
-    const service = new SearchService({
-      request: adapter,
-      geocoder: { vendorDirect: { key: 'web-key' } },
-    })
-    const pending = service.geocoder(116.3, 39.3)
+
+    const service = new AmapSearchService()
+    const p1 = service.geocoder(116.397428, 39.90923)
+    const p2 = service.geocoder(116.397428, 39.90923)
     await vi.advanceTimersByTimeAsync(250)
-    const result = await pending
-    expect(calls[0].url).toBe('https://restapi.amap.com/v3/geocode/regeo')
-    expect(calls[0].params.key).toBe('web-key')
-    expect(calls[0].params.location).toBe('116.3,39.3')
-    // 直辖市 city 为空时回退到省
-    expect(result.city).toBe('北京市')
-    expect(result.address).toContain('长安街')
+    const [r1, r2] = await Promise.all([p1, p2])
+
+    expect(getAddressSpy).toHaveBeenCalledTimes(1)
+    expect(r1).toEqual(r2)
+    expect(r1.address).toBe('北京市东城区东华门街道天安门广场')
+    expect(r1.address).not.toContain('北京市北京市')
+    expect(r1.name).toBe('天安门广场')
+    expect(r1.city).toBe('北京市')
+    expect(r1.adcode).toBe('110101')
+    expect(r1.country).toBe('中国')
+    expect(r1.countryCode).toBe('CN')
+
+    const map = new AmapMap({})
+    const mapGeo = await map.geocoder(new AmapLngLat(116.397428, 39.90923))
+    expect(mapGeo).toEqual(r1)
+
+    // amap in bd09 coordinateType mode converts bd09 -> gcj02 before calling AMap.Geocoder
+    const bdAmapService = new AmapSearchService({ geocoderDebounceMs: 0, coordinateType: 'bd09' })
+    const bdRes = await bdAmapService.geocoder(116.404, 39.915)
+    expect(bdRes.longitude).toBe(116.404)
+    expect(receivedTarget.lng).toBeLessThan(116.404)
+  })
+
+  it('amap built-in JSAPI Geocoder: falls back to district for provincial county-level cities (e.g. 济源市) and rejects on NO_DATA', async () => {
+    let shouldFail = false
+    setVendorNamespace('amap', {
+      LngLat: class {
+        constructor(public lng: number, public lat: number) {}
+      },
+      Geocoder: class {
+        getAddress(_pt: any, cb: (...args: any[]) => void) {
+          if (shouldFail) {
+            cb('no_data', { info: 'NO_DATA' })
+            return
+          }
+          cb('complete', {
+            info: 'OK',
+            regeocode: {
+              formattedAddress: '河南省济源市沁园街道黄河大道',
+              pois: [{ name: '济源市政府' }],
+              addressComponent: {
+                province: '河南省',
+                city: '',
+                district: '济源市',
+                adcode: '419001',
+              },
+            },
+          })
+        }
+      },
+    })
+
+    const service = new AmapSearchService({ geocoderDebounceMs: 0 })
+    const jiyuan = await service.geocoder(112.6019, 35.0672)
+    expect(jiyuan.city).toBe('济源市')
+    expect(jiyuan.name).toBe('济源市政府')
+    expect(jiyuan.adcode).toBe('419001')
+
+    shouldFail = true
+    await expect(service.geocoder(140.0, 20.0)).rejects.toBeInstanceOf(MapError)
+  })
+
+  it('qqmap built-in JSAPI Geocoder: returns empty adcode by default, fills 6-digit adcode when adcodeResolver is injected, and rejects on error', async () => {
+    let triggerError = false
+    setVendorNamespace('qqmap', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+      },
+      Geocoder: class {
+        private opts: any
+        constructor(opts: any) { this.opts = opts }
+        getAddress() {
+          if (triggerError) {
+            this.opts.error('ERROR_SERVER')
+            return
+          }
+          this.opts.complete({
+            detail: {
+              address: '上海市黄浦区人民大道200号',
+              nearPois: [{ name: '上海博物馆' }],
+              addressComponents: {
+                country: '中国',
+                province: '上海市',
+                city: '上海市',
+                district: '黄浦区',
+              },
+            },
+          })
+        }
+      },
+    })
+
+    // Default without adcodeResolver: honestly returns '' (zero built-in stale dictionary)
+    const rawService = new QqmapSearchService({ geocoderDebounceMs: 0 })
+    const rawRes = await rawService.geocoder(121.4737, 31.2304)
+    expect(rawRes.name).toBe('上海博物馆')
+    expect(rawRes.address).toBe('上海市黄浦区人民大道200号')
+    expect(rawRes.countryCode).toBe('CN')
+    expect(rawRes.adcode).toBe('')
+
+    // Injected adcodeResolver fills 6-digit adcode
+    const injectedService = new QqmapSearchService({
+      geocoderDebounceMs: 0,
+      geocoder: {
+        adcodeResolver: createAdcodeResolver([
+          {
+            value: '310000',
+            label: '上海市',
+            children: [{ value: '310101', label: '黄浦区' }],
+          },
+        ]),
+      },
+    })
+    const filledRes = await injectedService.geocoder(121.4737, 31.2304)
+    expect(filledRes.adcode).toBe('310101')
+
+    triggerError = true
+    await expect(rawService.geocoder(140, 20)).rejects.toBeInstanceOf(MapError)
+  })
+
+  it('google built-in JSAPI Geocoder: parses global address_components + ISO countryCode, and supports optional adcodeResolver in China', async () => {
+    let mode: 'tokyo' | 'shanghai' | 'fail' = 'tokyo'
+    setVendorNamespace('google', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+      },
+      Geocoder: class {
+        geocode(_req: any, cb: (...args: any[]) => void) {
+          if (mode === 'fail') {
+            cb([], 'ZERO_RESULTS')
+            return
+          }
+          if (mode === 'shanghai') {
+            cb(
+              [
+                {
+                  formatted_address: '中国上海市黄浦区人民大道200号',
+                  address_components: [
+                    { long_name: '人民广场', short_name: '人民广场', types: ['point_of_interest'] },
+                    { long_name: '黄浦区', short_name: '黄浦区', types: ['sublocality_level_1', 'sublocality'] },
+                    { long_name: '上海市', short_name: '上海市', types: ['locality', 'administrative_area_level_1'] },
+                    { long_name: '中国', short_name: 'CN', types: ['country'] },
+                  ],
+                },
+              ],
+              'OK',
+            )
+            return
+          }
+          cb(
+            [
+              {
+                formatted_address: '4-chōme-2-8 Shibakōen, Minato City, Tokyo 105-0011, Japan',
+                address_components: [
+                  { long_name: 'Tokyo Tower', short_name: 'Tokyo Tower', types: ['point_of_interest', 'establishment'] },
+                  { long_name: 'Minato City', short_name: 'Minato', types: ['locality', 'political'] },
+                  { long_name: 'Tokyo', short_name: 'Tokyo', types: ['administrative_area_level_1', 'political'] },
+                  { long_name: 'Japan', short_name: 'JP', types: ['country', 'political'] },
+                ],
+              },
+            ],
+            'OK',
+          )
+        }
+      },
+    })
+
+    const service = new GoogleSearchService({
+      geocoderDebounceMs: 0,
+      geocoder: {
+        adcodeResolver: createAdcodeResolver([
+          { value: '310000', label: '上海市', children: [{ value: '310101', label: '黄浦区' }] },
+        ]),
+      },
+    })
+    const res = await service.geocoder(139.7454, 35.6585)
+    expect(res.name).toBe('Tokyo Tower')
+    expect(res.city).toBe('Minato City')
+    expect(res.province).toBe('Tokyo')
+    expect(res.country).toBe('Japan')
+    expect(res.countryCode).toBe('JP')
+    expect(res.adcode).toBe('') // Overseas skips adcodeResolver
+
+    mode = 'shanghai'
+    const cnRes = await service.geocoder(121.4737, 31.2304)
+    expect(cnRes.countryCode).toBe('CN')
+    expect(cnRes.adcode).toBe('310101')
+
+    mode = 'fail'
+    await expect(service.geocoder(140, 20)).rejects.toBeInstanceOf(MapError)
+  })
+
+  it('bmapgl built-in JSAPI Geocoder: extracts surroundingPois, supports injected adcodeResolver, supports gcj02/bd09 coordinateType, and rejects on null result', async () => {
+    let receivedPt: any
+    let returnNull = false
+    setVendorNamespace('bmapgl', {
+      Point: class {
+        constructor(public lng: number, public lat: number) {}
+      },
+      Geocoder: class {
+        getLocation(pt: any, cb: (...args: any[]) => void) {
+          receivedPt = pt
+          if (returnNull) {
+            cb(null)
+            return
+          }
+          cb({
+            address: '北京市海淀区颐和园路5号',
+            addressComponents: { province: '北京市', city: '北京市', district: '海淀区' },
+            surroundingPois: [{ title: '北京大学' }],
+          })
+        }
+      },
+    })
+
+    const gcjService = new BmapglSearchService({
+      geocoderDebounceMs: 0,
+      coordinateType: 'gcj02',
+      geocoder: {
+        adcodeResolver: createAdcodeResolver([
+          { value: '110000', label: '北京市', children: [{ value: '110108', label: '海淀区' }] },
+        ]),
+      },
+    })
+    const res = await gcjService.geocoder(116.31, 39.992)
+    expect(res.name).toBe('北京大学')
+    expect(res.adcode).toBe('110108')
+    expect(res.longitude).toBe(116.31)
+    expect(receivedPt.lng).toBeGreaterThan(116.31)
+
+    const bdService = new BmapglSearchService({ geocoderDebounceMs: 0, coordinateType: 'bd09' })
+    await bdService.geocoder(116.316, 39.998)
+    expect(receivedPt.lng).toBe(116.316)
+
+    returnNull = true
+    await expect(bdService.geocoder(0, 0)).rejects.toBeInstanceOf(MapError)
   })
 
   it('search is debounced, cancels pending search on empty keyword, and supports per-call callback', async () => {
+    const searchFn = vi.fn()
+    setVendorNamespace('amap', {
+      AutoComplete: class {
+        search = searchFn
+      },
+    })
     const complete = vi.fn()
     const perCall = vi.fn()
-    const service = new SearchService({ complete })
+    const service = new AmapSearchService({ complete })
     service.search('人民')
     service.search('')
     await vi.advanceTimersByTimeAsync(250)
-    expect((service as any).self.search).not.toHaveBeenCalled()
+    expect(searchFn).not.toHaveBeenCalled()
 
     service.search('人民广场', perCall)
     await vi.advanceTimersByTimeAsync(250)
-    expect((service as any).self.search).toHaveBeenCalledTimes(1)
-    const passedCb = (service as any).self.search.mock.calls[0][1]
+    expect(searchFn).toHaveBeenCalledTimes(1)
+    const passedCb = searchFn.mock.calls[0][1]
     passedCb('complete', {
       tips: [{ name: '人民广场', address: '黄浦区', location: { lng: 121.47, lat: 31.23 } }],
     })

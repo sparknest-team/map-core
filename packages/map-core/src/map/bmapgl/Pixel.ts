@@ -24,11 +24,12 @@ export default class Pixel extends Basic implements IPixel {
     return this.self.y
   }
 
-  public equals(pixel: Pixel) {
-    return this.self.equals(pixel.getOrg())
+  public equals(pixel: IPixel): boolean {
+    if (!pixel) return false
+    return this.getX() === pixel.getX() && this.getY() === pixel.getY()
   }
 
-  public toString() {
-    this.self.toString()
+  public toString(): string {
+    return `${this.getX()},${this.getY()}`
   }
 }

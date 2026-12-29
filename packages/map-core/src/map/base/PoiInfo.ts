@@ -8,5 +8,5 @@ export class PoiInfo {
   public longitude!: number
   public latitude!: number
   public placeId!: string
-  public updatePlaceDetail!: Function
+  public updatePlaceDetail?: () => Promise<PoiInfo>
 }

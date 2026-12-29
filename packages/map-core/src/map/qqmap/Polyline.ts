@@ -65,8 +65,8 @@ export default class Polyline extends Basic implements IPolyline {
 
   public getPath(): LngLat[] {
     const lngLatsTemp: LngLat[] = []
-    this.self.getPath().forEach((lngLat: any) => {
-      lngLatsTemp.push(new LngLat(lngLat.getLng(), lngLat.getLat()))
+    this.self.getPath().forEach((pt: any) => {
+      lngLatsTemp.push(LngLat.fromNative(pt))
     })
     return lngLatsTemp
   }
@@ -80,12 +80,13 @@ export default class Polyline extends Basic implements IPolyline {
     return this.self.getStrokeColor?.() ?? this.adapter.strokeColor
   }
 
-  public setStrokeOpacity(_opacity: number): void {
-    throw Error('待实现')
+  public setStrokeOpacity(opacity: number): void {
+    this.adapter.strokeOpacity = opacity
+    this.self.setOptions?.({ strokeOpacity: opacity })
   }
 
   public getStrokeOpacity(): number {
-    throw Error('待实现')
+    return this.adapter.strokeOpacity ?? 1
   }
 
   public setStrokeWeight(weight: number): void {

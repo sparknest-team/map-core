@@ -1,5 +1,5 @@
 import { getVendorNamespace } from '../vendor-ns'
-import { unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
+import { createClickPayload, unwrapVendorLngLat, unwrapVendorMap } from '../base/interop'
 import type { IMarker } from '../interface/IMarker'
 import Basic from '../base/Basic'
 import LngLat from './LngLat'
@@ -117,23 +117,20 @@ export default class Marker extends Basic implements IMarker {
     this.self.moveTo(lngLat.getOrg(), time)
   }
 
-  public on(method: string, callback: (e: any) => void, context: any) {
+  public on(method: string, callback: (e: any) => void, context?: any) {
     let handler: ((e: any) => void) | undefined
     if (method === 'moving') {
       handler = ({ passedPath }: { passedPath: any[] }) => {
-        const lngLatsTemp = (passedPath ?? []).map(
-          (lngLat) => new LngLat(lngLat.getLng(), lngLat.getLat()),
-        )
+        const lngLatsTemp = (passedPath ?? []).map((pt) => LngLat.fromNative(pt))
         callback.apply(context, [{ passedPath: lngLatsTemp }])
       }
     } else if (method === 'moveend') {
       handler = callback
     } else if (method === 'click') {
       handler = (e: any) => {
-        return callback.call(context, {
-          latLng: new LngLat(e.lnglat.lng, e.lnglat.lat),
-          pixel: new Pixel(e.pixel.x, e.pixel.y),
-        })
+        const pt = LngLat.fromNative(e?.lnglat)
+        const px = e?.pixel ? util.convertPixel(e.pixel) : undefined
+        return callback.call(context, createClickPayload(pt, px, e))
       }
     }
     if (!handler) return
@@ -141,7 +138,7 @@ export default class Marker extends Basic implements IMarker {
     this.listeners.push({ method, callback, context, handler })
   }
 
-  public off(method: string, callback: (e: any) => void, context: any) {
+  public off(method: string, callback: (e: any) => void, context?: any) {
     this.listeners = this.listeners.filter((item) => {
       const matched =
         item.method === method &&

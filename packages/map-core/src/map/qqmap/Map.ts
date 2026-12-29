@@ -1,17 +1,20 @@
 import { getVendorNamespace } from '../vendor-ns'
 import { getBoundsFromPoints } from '../base/bounds'
-import { unwrapVendorLngLat } from '../base/interop'
+import { createClickPayload, unwrapVendorLngLat } from '../base/interop'
+import { computeDistanceMeters } from '../base/location'
+import { runSdkGeocoder } from '../base/sdk-geocoder'
+import { getVendorCoordinateType } from '../base/vendor-coord'
 import util from './util'
 import Basic from '../base/Basic'
-import type { ILngLat, IMap, IMapAdapter } from '../interface'
+import type { GeocoderRequestOptions, IBounds, IGeocoder, ILngLat, IMap, IMapAdapter, IPixel } from '../interface'
 import LngLat from './LngLat'
-import Bounds from './Bounds'
 import Pixel from './Pixel'
 import Marker from './Marker'
 import Polyline from './Polyline'
 
 export default class Map extends Basic implements IMap {
   public readonly vendor = 'qqmap' as const
+
   static get defaultAdapter() {
     return {}
   }
@@ -28,9 +31,9 @@ export default class Map extends Basic implements IMap {
   constructor(adapter: IMapAdapter) {
     super()
     if (typeof adapter.container === 'string') {
-      const dom = document.getElementById(adapter.container)
+      const dom = typeof document !== 'undefined' ? document.getElementById(adapter.container) : null
       dom?.classList.add('sparknest-map-wrapper')
-    } else if (adapter.container instanceof HTMLElement) {
+    } else if (typeof HTMLElement !== 'undefined' && adapter.container instanceof HTMLElement) {
       adapter.container.classList.add('sparknest-map-wrapper')
     }
     const ns = getVendorNamespace('qqmap')
@@ -96,13 +99,18 @@ export default class Map extends Basic implements IMap {
     }
   }
 
-  public getDistance(lngLat1: LngLat, lngLat2: LngLat) {
-    const lngLat1Local = lngLat1.getOrg()
-    const lngLat2Local = lngLat2.getOrg()
-    return getVendorNamespace('qqmap').geometry.spherical.computeDistanceBetween(lngLat1Local, lngLat2Local)
+  public getDistance(lngLat1: ILngLat, lngLat2: ILngLat): number {
+    const spherical = getVendorNamespace('qqmap').geometry?.spherical
+    if (spherical?.computeDistanceBetween) {
+      return spherical.computeDistanceBetween(
+        unwrapVendorLngLat(lngLat1, 'qqmap', LngLat),
+        unwrapVendorLngLat(lngLat2, 'qqmap', LngLat),
+      )
+    }
+    return computeDistanceMeters(lngLat1.getLng(), lngLat1.getLat(), lngLat2.getLng(), lngLat2.getLat())
   }
 
-  public addControl() {}
+  public addControl(_type?: string) {}
 
   public destroy(): void {
     const removeListener = getVendorNamespace('qqmap').event?.removeListener
@@ -117,7 +125,7 @@ export default class Map extends Basic implements IMap {
     this.polylineCache = []
   }
 
-  public on(method: string, callback: (e?: any) => void, context: any) {
+  public on(method: string, callback: (e?: any) => void, context?: any) {
     const addListener = getVendorNamespace('qqmap').event.addListener as any
     let listener = null
     if (method === 'tilesloaded') {
@@ -134,7 +142,9 @@ export default class Map extends Basic implements IMap {
       })
     } else if (method === 'click') {
       listener = addListener(this.self, 'click', (e: any) => {
-        callback.apply(context, [{ lngLat: new LngLat(e.latLng.getLng(), e.latLng.getLat()) }] as any)
+        const pt = LngLat.fromNative(e?.latLng)
+        const px = e?.pixel ? new Pixel(e.pixel.x, e.pixel.y) : undefined
+        callback.call(context, createClickPayload(pt, px, e))
       })
     }
     if (!listener) return
@@ -146,7 +156,7 @@ export default class Map extends Basic implements IMap {
     })
   }
 
-  public off(method: string, callback: (e?: any) => void, context: any) {
+  public off(method: string, callback: (e?: any) => void, context?: any) {
     const removeListener = getVendorNamespace('qqmap').event.removeListener as any
     this.listeners = this.listeners.filter((item) => {
       const matched =
@@ -171,7 +181,7 @@ export default class Map extends Basic implements IMap {
 
   public clearInfoWindow() {}
 
-  public getZoom() {
+  public getZoom(): number {
     return this.self.getZoom()
   }
 
@@ -183,25 +193,19 @@ export default class Map extends Basic implements IMap {
     this.self.setCenter(unwrapVendorLngLat(lngLat, 'qqmap', LngLat))
   }
 
-  public getCenter() {
-    const lngLatLocal = this.self.getCenter()
-    return new LngLat(lngLatLocal.getLng(), lngLatLocal.getLat())
+  public getCenter(): ILngLat {
+    return LngLat.fromNative(this.self.getCenter())
   }
 
   public getContainer(): HTMLElement {
     return this.self.getContainer()
   }
 
-  public getBounds() {
-    const boundsLocal = this.self.getBounds()
-    const sw = boundsLocal.getSouthWest()
-    const ne = boundsLocal.getNorthEast()
-    const southWest = new LngLat(typeof sw.getLng === 'function' ? sw.getLng() : sw.lng, typeof sw.getLat === 'function' ? sw.getLat() : sw.lat)
-    const northEast = new LngLat(typeof ne.getLng === 'function' ? ne.getLng() : ne.lng, typeof ne.getLat === 'function' ? ne.getLat() : ne.lat)
-    return new Bounds(southWest, northEast)
+  public getBounds(): IBounds {
+    return util.convertBounds(this.self.getBounds())
   }
 
-  public setBounds(bounds: Bounds) {
+  public setBounds(bounds: IBounds) {
     this.self.fitBounds(bounds.getOrg(), 0)
   }
 
@@ -209,39 +213,27 @@ export default class Map extends Basic implements IMap {
     return getBoundsFromPoints('qqmap', points)
   }
 
-  public geocoder(lngLat: LngLat) {
-    return new Promise((resolve, reject) => {
-      const geocoder = new (getVendorNamespace('qqmap').Geocoder)({
-        complete: (result: any) => {
-          if (result?.detail) {
-            resolve({
-              address: result.detail.address,
-              addressComponent: {
-                country: null,
-                province: result.detail.addressComponents?.province ?? null,
-                city: result.detail.addressComponents?.city ?? null,
-                district: result.detail.addressComponents?.district ?? null,
-                street: result.detail.addressComponents?.street ?? null,
-                streetNumber: result.detail.addressComponents?.streetNumber ?? null,
-              },
-            })
-          } else {
-            reject(new Error('geocoder error'))
-          }
-        },
-        error: () => {
-          reject(new Error('geocoder error'))
-        },
-      })
-      geocoder.getAddress(lngLat.getOrg())
+  public geocoder(lngLat: ILngLat, options?: GeocoderRequestOptions): Promise<IGeocoder> {
+    return runSdkGeocoder('qqmap', lngLat.getLng(), lngLat.getLat(), {
+      signal: options?.signal,
+      coordinateType: getVendorCoordinateType('qqmap'),
     })
   }
 
-  public fromPixelToLngLat(pixel: Pixel) {
-    return util.convertLngLat(this.self.getProjection().fromPointToLatLng(pixel.getOrg()))
+  public fromPixelToLngLat(pixel: IPixel): ILngLat {
+    const proj = this.self.getProjection()
+    if (proj?.fromContainerPixelToLatLng) {
+      return util.convertLngLat(proj.fromContainerPixelToLatLng(pixel.getOrg()))
+    }
+    return util.convertLngLat(proj.fromPointToLatLng(pixel.getOrg()))
   }
 
-  public formLngLatToPixel(lngLat: LngLat) {
-    return util.convertPixel(this.self.getProjection().fromLatLngToPoint(lngLat.getOrg()))
+  public fromLngLatToPixel(lngLat: ILngLat): IPixel {
+    const proj = this.self.getProjection()
+    const nativePt = unwrapVendorLngLat(lngLat, 'qqmap', LngLat)
+    if (proj?.fromLatLngToContainerPixel) {
+      return util.convertPixel(proj.fromLatLngToContainerPixel(nativePt))
+    }
+    return util.convertPixel(proj.fromLatLngToPoint(nativePt))
   }
 }

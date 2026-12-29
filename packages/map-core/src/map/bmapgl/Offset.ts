@@ -16,11 +16,11 @@ export default class Offset extends Basic implements IOffset {
     }
   }
 
-  public getWidth() {
-    return this.self.getWidth()
+  public getWidth(): number {
+    return typeof this.self.getWidth === 'function' ? this.self.getWidth() : this.self.width
   }
 
-  public getHeight() {
-    return this.self.getHeight()
+  public getHeight(): number {
+    return typeof this.self.getHeight === 'function' ? this.self.getHeight() : this.self.height
   }
 }

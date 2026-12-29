@@ -4,9 +4,8 @@ import Basic from '../base/Basic'
 import type { IBounds } from '../interface/IBounds'
 
 function readLngLat(point: any): LngLat {
-  const lng = typeof point.getLng === 'function' ? point.getLng() : point.lng()
-  const lat = typeof point.getLat === 'function' ? point.getLat() : point.lat()
-  return new LngLat(lng, lat)
+  if (point instanceof LngLat) return point
+  return LngLat.fromNative(point)
 }
 
 export default class Bounds extends Basic implements IBounds {
@@ -42,5 +41,9 @@ export default class Bounds extends Basic implements IBounds {
 
   public getNorthEast() {
     return readLngLat(this.self.getNorthEast())
+  }
+
+  public toString(): string {
+    return this.self?.toString?.() ?? `${this.getSouthWest().getLng()},${this.getSouthWest().getLat()}`
   }
 }
