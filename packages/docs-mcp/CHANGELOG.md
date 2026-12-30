@@ -1,15 +1,12 @@
 # @sparknest/map-core-mcp
 
-## 2.0.0
-
-### Major Changes
-
-- Sync docs, demos, and bundled MCP catalog with `@sparknest/map-core@2.0.0` (`MapCoreConfig.apiKey`).
+## 1.0.1
 
 ### Patch Changes
 
+- Sync docs, demos, and bundled MCP catalog with `@sparknest/map-core@1.0.1` (`MapCoreConfig.apiKey`).
 - Updated dependencies []:
-  - @sparknest/map-core@2.0.0
+  - @sparknest/map-core@1.0.1
 
 ## 1.0.0
 
