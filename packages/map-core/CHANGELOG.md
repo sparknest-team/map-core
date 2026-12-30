@@ -1,8 +1,8 @@
 # @sparknest/map-core
 
-## 2.0.0
+## 1.0.1
 
-### Major Changes
+### Patch Changes
 
 - Rename `MapCoreConfig.key` to `MapCoreConfig.apiKey` (`apiKey + securityJsCode`) to align with Vue/React UI component props and avoid framework reserved `key` collisions.
 

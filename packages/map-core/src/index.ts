@@ -102,4 +102,4 @@ export type { VendorId } from './types'
 declare const __MAP_CORE_VERSION__: string | undefined
 
 export const VERSION: string =
-  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '2.0.0'
+  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.0.1'
