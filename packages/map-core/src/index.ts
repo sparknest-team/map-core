@@ -7,7 +7,7 @@
  *
  * const { Map, LngLat, createSearchService } = await createMapContext({
  *   vendor: 'amap',
- *   key: AMAP_KEY,
+ *   apiKey: AMAP_KEY,
  *   securityJsCode: AMAP_SEC,
  * })
  * const map = new Map({ zoom: 15, center: new LngLat(116.307, 39.984), container: el })
@@ -102,4 +102,4 @@ export type { VendorId } from './types'
 declare const __MAP_CORE_VERSION__: string | undefined
 
 export const VERSION: string =
-  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.0.0'
+  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '2.0.0'

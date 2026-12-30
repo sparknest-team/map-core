@@ -76,8 +76,8 @@ export async function createMapContext<V extends VendorId = VendorId>(
       `unknown vendor "${String(vendor)}"; expected one of: amap | qqmap | google | bmapgl`,
     )
   }
-  if (!config.key || typeof config.key !== 'string') {
-    throw new MapConfigError('config.key is required (vendor JSAPI access key)')
+  if (!config.apiKey || typeof config.apiKey !== 'string') {
+    throw new MapConfigError('config.apiKey is required (vendor JSAPI access key)')
   }
 
   const coordinateType = setVendorCoordinateType(vendor, config.coordinateType)
@@ -86,7 +86,7 @@ export async function createMapContext<V extends VendorId = VendorId>(
     (typeof config.geocoder === 'object' ? config.geocoder?.adcodeResolver : undefined)
   setVendorAdcodeResolver(vendor, effectiveAdcodeResolver)
 
-  await loadVendorSdk(vendor, config.key, {
+  await loadVendorSdk(vendor, config.apiKey, {
     url: config.sdkUrl,
     timeoutMs: config.loader?.timeoutMs,
     pollIntervalMs: config.loader?.pollIntervalMs,

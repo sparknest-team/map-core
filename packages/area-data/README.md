@@ -27,7 +27,7 @@ import { getChinaAreaOptions } from '@sparknest/area-data'
 
 const ctx = await createMapContext({
   vendor: 'qqmap',
-  key: QQ_KEY,
+  apiKey: QQ_KEY,
   adcodeResolver: createAdcodeResolver(getChinaAreaOptions()),
 })
 ```

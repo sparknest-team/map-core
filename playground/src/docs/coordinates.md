@@ -19,7 +19,7 @@
 // 示例 1：业务存的是 BD-09 坐标，但想渲染在高德或腾讯地图上
 const amapBdCtx = await createMapContext({
   vendor: 'amap', // 或 'qqmap'
-  key: AMAP_KEY,
+  apiKey: AMAP_KEY,
   coordinateType: 'bd09',
 })
 // 传入 BD-09 坐标 -> 底层自动转为 GCJ-02 渲染在正确位置；map.getCenter() / 搜索结果 / 点击事件对外一律返回 BD-09！
@@ -28,14 +28,14 @@ const pt = new amapBdCtx.LngLat(116.403963, 39.915119)
 // 示例 2：在百度地图上关闭转换，直接输入输出原始 BD-09 坐标
 const bmapRawCtx = await createMapContext({
   vendor: 'bmapgl',
-  key: BMAP_AK,
+  apiKey: BMAP_AK,
   coordinateType: 'bd09',
 })
 
 // 示例 3：Google Maps 默认即为原始 'wgs84'（海外零偏移）
 const googleCtx = await createMapContext({
   vendor: 'google',
-  key: GOOGLE_KEY,
+  apiKey: GOOGLE_KEY,
   // coordinateType 默认为 'wgs84'
 })
 ```

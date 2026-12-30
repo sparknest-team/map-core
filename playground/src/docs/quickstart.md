@@ -27,7 +27,7 @@ import { createMapContext } from '@sparknest/map-core'
 // 1. 按需加载指定厂商 JSAPI 并解构强类型工厂（无需引入任何 CSS 文件）
 const { Map, LngLat, Marker, InfoWindow, createSearchService } = await createMapContext({
   vendor: 'amap',
-  key: import.meta.env.VITE_MAP_AMAP_KEY,
+  apiKey: import.meta.env.VITE_MAP_AMAP_KEY,
   securityJsCode: import.meta.env.VITE_MAP_AMAP_SECURITY_JS_CODE,
 })
 
@@ -58,7 +58,7 @@ console.log(place.name, place.city, place.adcode)
 | 配置项 | 类型 | 适用厂商 | 说明 |
 | --- | --- | --- | --- |
 | `vendor` | `'amap' \| 'qqmap' \| 'google' \| 'bmapgl'` | 全部 | 必填，目标地图厂商标识 |
-| `key` | `string` | 全部 | 必填，厂商浏览器端 JSAPI Key |
+| `apiKey` | `string` | 全部 | 必填，厂商浏览器端 JSAPI 访问密钥 |
 | `coordinateType` | `'wgs84' \| 'gcj02' \| 'bd09'` | 全部 | 可选；`google` 默认 `'wgs84'`，其余三家默认 `'gcj02'` |
 | `geocoder` | `GeocoderOptions \| GeocoderHandler` | 全部 | 可选；生产环境推荐传入 `handler` 对接服务端 GIS 接口 |
 | `adcodeResolver` | `AdcodeResolver` | 全部 | 可选；外部注入 6 位 `adcode` 补齐函数（配合 `createAdcodeResolver`） |
