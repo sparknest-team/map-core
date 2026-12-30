@@ -80,13 +80,13 @@ export const multiVendorDemo: DemoDefinition = {
       const [ctxLeft, ctxRight] = await Promise.all([
         createMapContext({
           vendor: env.vendor,
-          key: env.key,
+          apiKey: env.key,
           securityJsCode: env.vendor === 'amap' ? env.securityJsCode : undefined,
           coordinateType: 'gcj02',
         }),
         createMapContext({
           vendor: secondaryVendor,
-          key: secKeyInfo.key,
+          apiKey: secKeyInfo.key,
           securityJsCode: secondaryVendor === 'amap' ? secKeyInfo.securityJsCode : undefined,
           coordinateType: 'gcj02',
         }),

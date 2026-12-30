@@ -37,7 +37,7 @@ export const reverseGeocoderDemo: DemoDefinition = {
 
     const ctx = await createMapContext({
       vendor: env.vendor,
-      key: env.key,
+      apiKey: env.key,
       securityJsCode: env.vendor === 'amap' ? env.securityJsCode : undefined,
       language: env.vendor === 'google' ? env.language : undefined,
       coordinateType: env.coordinateType,

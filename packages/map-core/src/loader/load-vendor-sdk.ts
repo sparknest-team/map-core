@@ -97,10 +97,10 @@ function buildSignature(vendor: VendorId, key: string, options: LoadVendorSdkOpt
 
 export function loadVendorSdk(
   vendor: VendorId,
-  key: string,
+  apiKey: string,
   options: LoadVendorSdkOptions = {},
 ): Promise<VendorNamespace> {
-  const signature = buildSignature(vendor, key, options)
+  const signature = buildSignature(vendor, apiKey, options)
   if (hasVendorNamespace(vendor)) {
     const prevSig = getVendorSignature(vendor)
     if (prevSig && prevSig !== signature) {
@@ -115,7 +115,7 @@ export function loadVendorSdk(
 
   const request: LoadRequest = {
     vendor,
-    key,
+    key: apiKey,
     signature,
     options,
   }

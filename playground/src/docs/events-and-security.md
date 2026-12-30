@@ -53,7 +53,7 @@ map.destroy()
 ## CSP / Trusted Types 与密钥安全规范
 
 1. **CSP `nonce` 全链路支持**：
-   在启用了严格 Content-Security-Policy 的宿主中，向 `createMapContext({ vendor, key, nonce: 'server-nonce' })` 传入 `nonce`，SDK 注入厂商 `<script>` 标签以及按需注入 `<style id="sparknest-map-core-style">` 时均会自动携带该 `nonce`。
+   在启用了严格 Content-Security-Policy 的宿主中，向 `createMapContext({ vendor, apiKey, loader: { nonce: 'server-nonce' } })` 传入 `nonce`，SDK 注入厂商 `<script>` 标签以及按需注入 `<style id="sparknest-map-core-style">` 时均会自动携带该 `nonce`。
 2. **Trusted Types 兼容**：
    加载器支持通过 `trustedTypesPolicy` 接入宿主 `TrustedScriptURL` 策略。
 3. **高德安全密钥生产规范**：

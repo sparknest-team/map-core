@@ -27,7 +27,7 @@ const {
   createSearchService,
 } = await createMapContext({
   vendor: 'amap',              // 'amap' | 'qqmap' | 'google' | 'bmapgl'
-  key: AMAP_KEY,               // 厂商 JSAPI Key（必填）
+  apiKey: AMAP_KEY,            // 厂商 JSAPI Key（必填）
   securityJsCode: AMAP_SEC,    // 高德 JSAPI v2 安全密钥
 })
 
@@ -69,7 +69,7 @@ import { getChinaAreaOptions } from '@sparknest/area-data' // 或传入业务自
 
 const ctx = await createMapContext({
   vendor: 'qqmap',
-  key: QQ_KEY,
+  apiKey: QQ_KEY,
   adcodeResolver: createAdcodeResolver(getChinaAreaOptions()),
 })
 ```

@@ -446,8 +446,8 @@ describe('vendor adapters regression suite', () => {
     }
 
     try {
-      const amapCtx = await createMapContext({ vendor: 'amap', key: 'AMAP_K', coordinateType: 'bd09' })
-      const googleCtx = await createMapContext({ vendor: 'google', key: 'GOOGLE_K' })
+      const amapCtx = await createMapContext({ vendor: 'amap', apiKey: 'AMAP_K', coordinateType: 'bd09' })
+      const googleCtx = await createMapContext({ vendor: 'google', apiKey: 'GOOGLE_K' })
 
       expect(amapCtx.coordinateType).toBe('bd09')
       expect(googleCtx.coordinateType).toBe('wgs84')

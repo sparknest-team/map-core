@@ -10,8 +10,8 @@
 import { createMapContext } from '@sparknest/map-core'
 
 const [amapCtx, googleCtx] = await Promise.all([
-  createMapContext({ vendor: 'amap', key: AMAP_KEY, securityJsCode: AMAP_SEC }),
-  createMapContext({ vendor: 'google', key: GOOGLE_KEY }), // 默认自动使用 wgs84
+  createMapContext({ vendor: 'amap', apiKey: AMAP_KEY, securityJsCode: AMAP_SEC }),
+  createMapContext({ vendor: 'google', apiKey: GOOGLE_KEY }), // 默认自动使用 wgs84
 ])
 
 const { Map: AmapMap, LngLat: AmapLngLat } = amapCtx

@@ -22,11 +22,11 @@ export interface MapLoaderOptions {
 export interface MapCoreConfig<V extends VendorId = VendorId> {
   /** 地图厂商 */
   vendor: V
-  /** 厂商 JSAPI key（必填）。注意：浏览器端 key 天然可见，务必在厂商后台配置域名白名单 */
-  key: string
+  /** 厂商 JSAPI 访问密钥（必填）。注意：浏览器端 apiKey 天然可见，务必在厂商后台配置域名白名单 */
+  apiKey: string
   /** 完整覆盖 SDK 地址（默认按厂商公开模板拼接） */
   sdkUrl?: string
-  /** 高德安全密钥（2021-12 之后申请的 key 必须配置） */
+  /** 高德安全密钥（2021-12 之后申请的高德 apiKey 必须配置） */
   securityJsCode?: string
   /** 高德插件列表，默认 ['Geocoder', 'AutoComplete', 'PlaceSearch', 'ToolBar'] */
   plugins?: string[]

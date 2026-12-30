@@ -60,7 +60,7 @@ import { getChinaAreaOptions } from '@sparknest/area-data'
 
 const ctx = await createMapContext({
   vendor: 'qqmap', // 或 'bmapgl'
-  key: QQ_KEY,
+  apiKey: QQ_KEY,
   adcodeResolver: createAdcodeResolver(getChinaAreaOptions(), {
     // 若使用自有字段名可配置：fieldNames: { value: 'code', label: 'name', children: 'subList' }
   }),

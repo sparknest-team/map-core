@@ -7,7 +7,7 @@
  * - bmapgl → bd09 （默认对外 gcj02，自动转换）
  * - google → wgs84（默认对外 wgs84，国外原始坐标不转换）
  *
- * 任意厂商均可通过 `createMapContext({ vendor, key, coordinateType: 'wgs84' | 'gcj02' | 'bd09' })`
+ * 任意厂商均可通过 `createMapContext({ vendor, apiKey, coordinateType: 'wgs84' | 'gcj02' | 'bd09' })`
  * 自由指定对外交互坐标系（例如在 amap / qqmap 上使用 `bd09`，或在 bmapgl 上直出原始 `bd09`）。
  */
 import { MapConfigError } from '../../errors'
