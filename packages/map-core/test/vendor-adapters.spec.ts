@@ -32,7 +32,7 @@ import { resetVendorCoordinateTypes, setVendorCoordinateType } from '../src/map/
 import { gcj02ToBd09 } from '../src/map/base/location'
 import {
   createMapContext,
-  ensureInfoWindowStyle,
+  ensureMapCoreStyle,
   getSdkState,
   resetSdkState,
   MapConfigError,
@@ -61,7 +61,7 @@ describe('vendor adapters regression suite', () => {
     vi.useRealTimers()
   })
 
-  it('amap: binds/unbinds moveend (mapmove) & click, removes legacy formLngLatToPixel typo, constructs Polyline with strokeOpacity, and updates InfoWindow content', () => {
+  it('amap: binds/unbinds moveEnd (mapmove) & click, removes legacy formLngLatToPixel typo, constructs Polyline with strokeOpacity, and updates InfoWindow content', () => {
     const bus = new Map<string, Set<(...args: any[]) => void>>()
     setVendorNamespace('amap', {
       LngLat: class {
@@ -76,6 +76,9 @@ describe('vendor adapters regression suite', () => {
         }
         off(ev: string, fn: (...args: any[]) => void) {
           bus.get(ev)?.delete(fn)
+        }
+        getCenter() {
+          return { getLng: () => 121.4, getLat: () => 31.2 }
         }
       },
       Polyline: class {
@@ -94,21 +97,21 @@ describe('vendor adapters regression suite', () => {
     })
 
     const el = document.createElement('div')
-    const map = new AmapMap({ container: el, zoom: 12 })
+    const map = new AmapMap({ container: el, zoom: 12, controls: false })
     expect(el.classList.contains('sparknest-map-wrapper')).toBe(true)
     expect('formLngLatToPixel' in map).toBe(false)
     expect(typeof map.fromLngLatToPixel).toBe('function')
 
     const onMove = vi.fn()
     const onClick = vi.fn()
-    map.on('moveend', onMove, null)
+    map.on('moveEnd', onMove, null)
     map.on('click', onClick, null)
     bus.get('mapmove')?.forEach((fn) => fn())
     bus.get('click')?.forEach((fn) => fn({ lnglat: { getLng: () => 121.4, getLat: () => 31.2 } }))
     expect(onMove).toHaveBeenCalledTimes(1)
     expect(onClick).toHaveBeenCalledTimes(1)
 
-    map.off('moveend', onMove, null)
+    map.off('moveEnd', onMove, null)
     map.off('click', onClick, null)
     expect(bus.get('mapmove')?.size ?? 0).toBe(0)
     expect(bus.get('click')?.size ?? 0).toBe(0)
@@ -161,14 +164,14 @@ describe('vendor adapters regression suite', () => {
     expect(styleEl).not.toBeNull()
     expect(styleEl?.textContent).toContain('.sparknest-info-window')
     // Idempotent second call
-    ensureInfoWindowStyle('csp-nonce-1')
+    ensureMapCoreStyle('csp-nonce-1')
     expect(document.querySelectorAll('#sparknest-map-core-style')).toHaveLength(1)
 
     const el = document.createElement('div')
-    const map = new QqmapMap({ container: el })
+    const map = new QqmapMap({ container: el, controls: false })
     const cb = vi.fn()
-    map.on('moveend', cb, null)
-    map.off('moveend', cb, null)
+    map.on('moveEnd', cb, null)
+    map.off('moveEnd', cb, null)
     expect(removed).toHaveLength(1)
     expect(removed[0].eventName).toBe('center_changed')
 
@@ -318,6 +321,7 @@ describe('vendor adapters regression suite', () => {
       container: document.createElement('div'),
       center: new QqmapglLngLat(121.47, 31.23),
       zoom: 14,
+      controls: false,
     })
 
     const click1 = vi.fn()
@@ -416,7 +420,7 @@ describe('vendor adapters regression suite', () => {
     expect((iw.getOrg() as any).opened).toBe(false)
 
     const moveCb = vi.fn()
-    map.on('moveend', moveCb, null)
+    map.on('moveEnd', moveCb, null)
     mapBus.get('moveend')?.forEach((fn) => fn())
     expect(moveCb).toHaveBeenCalledTimes(1)
     map.destroy()
@@ -458,12 +462,12 @@ describe('vendor adapters regression suite', () => {
     expect(pt.getOrg().lng()).toBe(139.7454)
     expect(pt.getOrg().lat()).toBe(35.6585)
 
-    const map = new GoogleMap({ container: el, center: pt })
+    const map = new GoogleMap({ container: el, center: pt, controls: false })
     expect(el.classList.contains('sparknest-map-wrapper')).toBe(true)
 
     const cb = vi.fn()
-    map.on('zoomend', cb, null)
-    map.off('zoomend', cb, null)
+    map.on('zoomEnd', cb, null)
+    map.off('zoomEnd', cb, null)
     expect(removeFn).toHaveBeenCalledTimes(1)
 
     const bounds = new GoogleBounds(new GoogleLngLat(120, 30), new GoogleLngLat(121, 31))
@@ -522,14 +526,14 @@ describe('vendor adapters regression suite', () => {
     })
 
     const el = document.createElement('div')
-    const map = new BmapMap({ container: el, center: new BmapLngLat(116.3, 39.9) })
+    const map = new BmapMap({ container: el, center: new BmapLngLat(116.3, 39.9), controls: false })
     expect((map.getOrg() as any).enableDragging).toHaveBeenCalled()
     expect((map.getOrg() as any).enableScrollWheelZoom).toHaveBeenCalled()
 
     const cb = vi.fn()
-    map.on('moveend', cb, null)
+    map.on('moveEnd', cb, null)
     expect(bus.get('moveend')?.size).toBe(1)
-    map.off('moveend', cb, null)
+    map.off('moveEnd', cb, null)
     expect(bus.get('moveend')?.size).toBe(0)
 
     const bounds = new BmapBounds(new BmapLngLat(116, 39), new BmapLngLat(117, 40))
@@ -663,7 +667,6 @@ describe('vendor adapters regression suite', () => {
       Geocoder: class {},
       AutoComplete: class {},
       PlaceSearch: class {},
-      ToolBar: class {},
     }
     g.google = {
       maps: {

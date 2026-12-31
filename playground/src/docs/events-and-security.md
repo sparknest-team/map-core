@@ -42,7 +42,7 @@ const sub = bridge.subscribe<MapClickEvent>('click', ({ lng, lat, pixel }) => {
 })
 
 // 2. Promise 化等待下一次地图缩放结束（带 10 秒超时）
-await bridge.once('zoomend', 10_000)
+await bridge.once('zoomEnd', 10_000)
 
 // 3. 页面/组件销毁时一键清理所有监听
 sub.unsubscribe()

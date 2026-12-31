@@ -141,7 +141,7 @@ export default class Marker extends Basic implements IMarker {
         const lngLatsTemp = (passedLatlngs ?? []).map((pt) => LngLat.fromNative(pt))
         callback.apply(context, [{ passedPath: lngLatsTemp }])
       })
-    } else if (method === 'moveend') {
+    } else if (method === 'moveEnd') {
       handle = addListener(this.self, 'moveend', (e: any) => callback.call(context, e))
     } else if (method === 'click') {
       handle = addListener(this.self, 'click', (e: any) => {

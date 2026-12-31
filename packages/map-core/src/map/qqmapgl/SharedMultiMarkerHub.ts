@@ -16,7 +16,7 @@ export interface SharedMarkerSpec {
   offset?: IMarkerAdapter['offset']
   angle?: number
   autoRotation?: boolean
-  onNativeEvent: (type: 'click' | 'moving' | 'moveend', payload: any) => void
+  onNativeEvent: (type: 'click' | 'moving' | 'moveEnd', payload: any) => void
 }
 
 interface MarkerBucket {
@@ -153,11 +153,11 @@ export class SharedMultiMarkerHub {
     const onMoveEnded = (e: any) => {
       const id = e?.geometry?.id
       if (id && bucket.entries.has(id)) {
-        bucket.entries.get(id)!.spec.onNativeEvent('moveend', e)
+        bucket.entries.get(id)!.spec.onNativeEvent('moveEnd', e)
         return
       }
       for (const entry of bucket.entries.values()) {
-        entry.spec.onNativeEvent('moveend', e)
+        entry.spec.onNativeEvent('moveEnd', e)
       }
     }
 

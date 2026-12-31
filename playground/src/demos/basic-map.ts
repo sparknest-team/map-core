@@ -75,8 +75,8 @@ export const basicMapDemo: DemoDefinition = {
       })
     })
 
-    bridge.subscribe('zoomend', () => {
-      env.log('缩放变更 (zoomend)', { zoom: map.getZoom() })
+    bridge.subscribe('zoomEnd', (e) => {
+      env.log('缩放变更 (zoomEnd)', { zoom: e?.zoom ?? map.getZoom() })
     })
 
     env.controlsEl.querySelectorAll('button[data-act]').forEach((btn) => {

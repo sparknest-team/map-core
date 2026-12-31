@@ -2,7 +2,7 @@
  * 事件桥（P1b 事件协议，MapLibre 模式）：
  * 在厂商适配层 on/off 之上提供统一订阅 API——
  * - subscribe() 返回 EventSubscription（不依赖引用比对的取消方式）
- * - once(event) 返回 Promise（await bridge.once('moveend')），可带超时
+ * - once(event) 返回 Promise（await bridge.once('moveEnd')），可带超时
  * - 按 (event, listener) 维度注册去重（同一事件重复订阅同一 listener 为 no-op，跨事件共享同一 listener 互不干扰）
  * - destroy()：解绑全部监听、拒绝所有未决 once；幂等；销毁后所有方法抛错
  *

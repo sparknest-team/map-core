@@ -6,7 +6,7 @@ import type { VendorId } from '../types'
 import type { VendorNamespace } from '../map/vendor-ns'
 
 /** 高德默认随 SDK 内置加载的基础插件（传入 config.plugins 时自动去重合并，不会冲掉内置基础能力） */
-export const DEFAULT_AMAP_PLUGINS = ['Geocoder', 'AutoComplete', 'PlaceSearch', 'ToolBar']
+export const DEFAULT_AMAP_PLUGINS = ['Geocoder', 'AutoComplete', 'PlaceSearch']
 
 /** 腾讯地图 2D V2 默认加载的附加库（传入 config.plugins 时自动去重追加） */
 export const DEFAULT_QQMAP_LIBRARIES = ['place', 'geometry']

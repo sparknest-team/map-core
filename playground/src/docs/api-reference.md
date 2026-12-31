@@ -12,10 +12,10 @@
 | `getSdkState(vendor)` / `getAllSdkStates()` | 状态机 | 查询单厂商或全部厂商的加载状态快照 |
 | `onSdkStatusChange(listener, vendor?)` | 状态机 | 订阅状态变更，返回取消订阅函数 |
 | `createEventBridge(target)` | 事件桥 | 为 `Map` 或 `Marker` 创建现代化泛型订阅与 `once` Promise 管理器 |
-| `ensureInfoWindowStyle(nonce?)` | 样式注入 | 幂等注入内置浮层 CSS（内部在需要时已自动调用） |
+| `ensureMapCoreStyle(nonce?)` | 样式注入 | 幂等注入内置地图控件与浮层 CSS（内部初始化时自动调用，支持 `--sparknest-map-control-*` 变量覆盖） |
 | `tools` | 纯函数集 | `transform`、`wgs84ToGcj02`、`gcj02ToWgs84`、`gcj02ToBd09`、`bd09ToGcj02`、`computeDistanceMeters`、`offsetLngLatMeters`、`createAdcodeResolver` |
-| `DEFAULT_VENDOR_CRS` / `NATIVE_VENDOR_CRS` | 常量 | 四大厂商默认对外坐标系与底层原生坐标系映射表 |
-| `MapError` / `MapConfigError` / `MapLoadError` / `MapLoadTimeoutError` / `MapNotInitializedError` | 错误类 | 统一可捕获异常继承体系 |
+| `DEFAULT_VENDOR_CRS` / `NATIVE_VENDOR_CRS` | 常量 | 五大厂商默认对外坐标系与底层原生坐标系映射表 |
+| `MapError` / `MapConfigError` / `MapLoadError` / `MapLoadTimeoutError` / `MapNotInitializedError` / `MapLocateError` | 错误类 | 统一可捕获异常继承体系 |
 
 ## 2. `MapContext` 实例成员
 
@@ -49,10 +49,12 @@ const {
 | `getDistance(lngLat1: ILngLat, lngLat2: ILngLat)` | `number` | 计算两点地表球面距离（单位：米） |
 | `fromLngLatToPixel(lngLat: ILngLat)` | `IPixel` | 经纬度转容器像素坐标（标准命名） |
 | `fromPixelToLngLat(pixel: IPixel)` | `ILngLat` | 容器像素坐标转经纬度（标准命名） |
-| `addControl(type: string)` | `void` | 添加地图内置控件 |
+| `setControls(controls)` / `getControls()` | `void` / `MapControlsConfig` | 动态更新或读取统一自研地图控件配置（默认开启 `locate` + `zoom`，可选 `scale` / `fullscreen`） |
+| `locate(options?)` | `Promise<MapLocateEvent>` | 编程式触发浏览器定位、自动坐标转换并将地图中心移至当前定位点 |
+| `setFullscreen(fullscreen)` / `isFullscreen()` | `Promise<void>` / `boolean` | 切换或查询地图容器全屏状态（优先原生 Fullscreen API，受限环境自动降级视口铺满） |
 | `getContainer()` | `HTMLElement` | 获取挂载地图的宿主 DOM 容器 |
 | `geocoder(lngLat: ILngLat, options?)` | `Promise<IGeocoder>` | 对指定坐标执行内置逆地理解析 |
-| `on(event, callback, context?)` / `off(event, callback, context?)` | `void` | 绑定或精确解绑地图事件（`click`、`moveend`、`zoomend` 等） |
+| `on(event, callback, context?)` / `off(event, callback, context?)` | `void` | 绑定或精确解绑地图标准驼峰事件（`click`、`moveEnd`、`zoomEnd`、`tilesLoaded`、`locate`、`locateError`、`fullscreenChange`） |
 | `clearMap()` / `clearInfoWindow()` / `destroy()` | `void` | 清空覆盖物 / 关闭弹窗 / 销毁地图实例与监听 |
 
 ## 4. `ILngLat` 与 `IBounds`

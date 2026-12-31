@@ -1,6 +1,7 @@
 import type { AdcodeResolver } from '../map/base/adcode-resolver'
 import type { CoordinateSystem } from '../map/base/location'
 import type { GeocoderHandler, GeocoderOptions } from '../map/base/SearchServiceBasic'
+import type { MapControlsConfig } from '../map/interface'
 import type { VendorId } from '../types'
 
 /** SDK 加载策略。 */
@@ -30,7 +31,7 @@ export interface MapCoreConfig<V extends VendorId = VendorId> {
   securityJsCode?: string
   /**
    * 附加扩展插件 / `libraries` 列表（与各厂商默认内置基础能力自动并集去重，不会覆盖内置逆地理与搜索）：
-   * - `amap`：默认内置 `['Geocoder', 'AutoComplete', 'PlaceSearch', 'ToolBar']`，额外传入项追加至 `&plugin=`（已加载后支持运行时 `AMap.plugin` 增量补载）；
+   * - `amap`：默认内置 `['Geocoder', 'AutoComplete', 'PlaceSearch']`，额外传入项追加至 `&plugin=`（已加载后支持运行时 `AMap.plugin` 增量补载）；
    * - `qqmap`：默认内置 `['place', 'geometry']`，额外传入项追加至 `&libraries=`；
    * - `qqmapgl`：默认内置 `['service', 'geometry']`，额外传入项追加至 `&libraries=`（注意：使用 `qqmapgl` 内置客户端检索/逆地理 `TMap.service` 时，需在腾讯位置服务控制台为该 Key 勾选开启「WebServiceAPI（域名白名单）」，或通过外部 `search` / `geocoder` 函数接管；2D `qqmap` 无此限制）；
    * - `google`：默认内置 `['places', 'geometry']`，额外传入项追加至 `libraries=`；
@@ -58,5 +59,7 @@ export interface MapCoreConfig<V extends VendorId = VendorId> {
    * 可配合 `createAdcodeResolver(regionOptions)` 注入业务省市区级联树或 `@sparknest/area-data` 静态兜底快照。
    */
   adcodeResolver?: AdcodeResolver
+  /** Context 级默认地图自绘控制器配置（默认开启定位与缩放，可在单实例 `new Map({ controls })` 中覆盖） */
+  controls?: boolean | MapControlsConfig
   loader?: MapLoaderOptions
 }

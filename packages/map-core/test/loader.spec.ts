@@ -133,7 +133,6 @@ describe('loadVendorSdk', () => {
         Geocoder: class {},
         AutoComplete: class {},
         PlaceSearch: class {},
-        ToolBar: class {},
       }
       await loadVendorSdk('qqmap', 'QQ-KEY')
       await loadVendorSdk('amap', 'AMAP-KEY')
@@ -151,7 +150,7 @@ describe('loadVendorSdk', () => {
 
     const amapUrl = VENDOR_META.amap.buildSdkUrl('K', { plugins: ['MarkerCluster', 'AMap.Geocoder'] })
     expect(amapUrl).toContain(
-      'plugin=AMap.Geocoder,AMap.AutoComplete,AMap.PlaceSearch,AMap.ToolBar,AMap.MarkerCluster',
+      'plugin=AMap.Geocoder,AMap.AutoComplete,AMap.PlaceSearch,AMap.MarkerCluster',
     )
 
     const qqUrl = VENDOR_META.qqmap.buildSdkUrl('K', { plugins: ['visualization', 'place'] })
@@ -171,7 +170,6 @@ describe('loadVendorSdk', () => {
       Geocoder: class {},
       AutoComplete: class {},
       PlaceSearch: class {},
-      ToolBar: class {},
       plugin: (names: string[] | string, cb?: () => void) => {
         pluginCalls.push(names)
         g().AMap.MarkerCluster = class {}

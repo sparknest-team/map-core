@@ -1,4 +1,4 @@
-import { ensureInfoWindowStyle } from '../../../style/inject-style'
+import { ensureMapCoreStyle } from '../../../style/inject-style'
 
 function updateDom(contentWrapper: HTMLDivElement, content: any) {
   if (typeof content === 'string') {
@@ -50,7 +50,7 @@ function setOffset(that: any) {
 }
 
 export function ensureOverlayInfoWindowCtor(ns: Record<string, any>): any {
-  ensureInfoWindowStyle()
+  ensureMapCoreStyle()
   if (ns.OverlayInfoWindow) return ns.OverlayInfoWindow
   const Overlay = ns.Overlay ?? class {}
   const ctor = function (this: any, adapter: any) {
@@ -65,7 +65,7 @@ export function ensureOverlayInfoWindowCtor(ns: Record<string, any>): any {
 
 export const OverlayInfoWindow: any = {
   construct() {
-    ensureInfoWindowStyle()
+    ensureMapCoreStyle()
     this.adapter.arrowOrientation = this.adapter.arrowOrientation || 'BC'
     this.contentWrapper = document.createElement('div')
     const contentWrapper = this.contentWrapper

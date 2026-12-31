@@ -10,6 +10,7 @@ import Pixel from './Pixel'
 
 interface MarkerListenerRecord {
   method: string
+  eventName: string
   callback: (e: any) => void
   context: any
   handler: (e: any) => void
@@ -118,24 +119,28 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public on(method: string, callback: (e: any) => void, context?: any) {
+    let eventName = ''
     let handler: ((e: any) => void) | undefined
     if (method === 'moving') {
+      eventName = 'moving'
       handler = ({ passedPath }: { passedPath: any[] }) => {
         const lngLatsTemp = (passedPath ?? []).map((pt) => LngLat.fromNative(pt))
         callback.apply(context, [{ passedPath: lngLatsTemp }])
       }
-    } else if (method === 'moveend') {
+    } else if (method === 'moveEnd') {
+      eventName = 'moveend'
       handler = callback
     } else if (method === 'click') {
+      eventName = 'click'
       handler = (e: any) => {
         const pt = LngLat.fromNative(e?.lnglat)
         const px = e?.pixel ? util.convertPixel(e.pixel) : undefined
         return callback.call(context, createClickPayload(pt, px, e))
       }
     }
-    if (!handler) return
-    this.self.on(method, handler, context)
-    this.listeners.push({ method, callback, context, handler })
+    if (!eventName || !handler) return
+    this.self.on(eventName, handler, context)
+    this.listeners.push({ method, eventName, callback, context, handler })
   }
 
   public off(method: string, callback: (e: any) => void, context?: any) {
@@ -145,7 +150,7 @@ export default class Marker extends Basic implements IMarker {
         item.callback === callback &&
         (context === undefined || item.context === context)
       if (matched) {
-        this.self.off(item.method, item.handler, item.context)
+        this.self.off(item.eventName, item.handler, item.context)
       }
       return !matched
     })

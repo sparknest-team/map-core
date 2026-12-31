@@ -80,7 +80,7 @@ export const overlaysGeometryDemo: DemoDefinition = {
         fillOpacity: 0.18,
       })
 
-      // 腾讯地图下会自动触发 ensureInfoWindowStyle() 向 <head> 单次注入 CSS，无需任何外部样式引入
+      // 会自动触发 ensureMapCoreStyle() 向 <head> 单次注入控件与浮层 CSS，无需任何外部样式引入
       activeInfo = new InfoWindow({
         map,
         position: pNorth,

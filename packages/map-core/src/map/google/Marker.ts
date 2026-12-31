@@ -119,7 +119,7 @@ export default class Marker extends Basic implements IMarker {
   }
 
   public on(method: string, callback: (e: any) => void, context?: any) {
-    if (method === 'moving' || method === 'moveend') {
+    if (method === 'moving' || method === 'moveEnd') {
       throw new Error(`"${method}" is not supported by google maps Marker`)
     }
     if (method === 'click') {
