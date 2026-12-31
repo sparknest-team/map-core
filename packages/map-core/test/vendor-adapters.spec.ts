@@ -61,8 +61,9 @@ describe('vendor adapters regression suite', () => {
     vi.useRealTimers()
   })
 
-  it('amap: binds/unbinds moveEnd (mapmove) & click, removes legacy formLngLatToPixel typo, constructs Polyline with strokeOpacity, and updates InfoWindow content', () => {
+  it('amap: binds/unbinds moveEnd (moveend) & click, passes immediately=true on setCenter, removes legacy formLngLatToPixel typo, constructs Polyline with strokeOpacity, and updates InfoWindow content', () => {
     const bus = new Map<string, Set<(...args: any[]) => void>>()
+    const setCenterSpy = vi.fn()
     setVendorNamespace('amap', {
       LngLat: class {
         constructor(public lng: number, public lat: number) {}
@@ -80,6 +81,7 @@ describe('vendor adapters regression suite', () => {
         getCenter() {
           return { getLng: () => 121.4, getLat: () => 31.2 }
         }
+        setCenter = setCenterSpy
       },
       Polyline: class {
         constructor(public opts: any) {}
@@ -106,14 +108,17 @@ describe('vendor adapters regression suite', () => {
     const onClick = vi.fn()
     map.on('moveEnd', onMove, null)
     map.on('click', onClick, null)
-    bus.get('mapmove')?.forEach((fn) => fn())
+    bus.get('moveend')?.forEach((fn) => fn())
     bus.get('click')?.forEach((fn) => fn({ lnglat: { getLng: () => 121.4, getLat: () => 31.2 } }))
     expect(onMove).toHaveBeenCalledTimes(1)
     expect(onClick).toHaveBeenCalledTimes(1)
 
+    map.setCenter(new AmapLngLat(120.1, 30.2))
+    expect(setCenterSpy).toHaveBeenCalledWith(expect.anything(), true)
+
     map.off('moveEnd', onMove, null)
     map.off('click', onClick, null)
-    expect(bus.get('mapmove')?.size ?? 0).toBe(0)
+    expect(bus.get('moveend')?.size ?? 0).toBe(0)
     expect(bus.get('click')?.size ?? 0).toBe(0)
 
     const poly = new AmapPolyline({
@@ -132,8 +137,10 @@ describe('vendor adapters regression suite', () => {
     expect(iw.getContent()).toBe('updated')
   })
 
-  it('qqmap: auto-injects InfoWindow CSS into document.head once, unbinds events via event.removeListener, and splices polyline cache on setMap(null)', () => {
+  it('qqmap: auto-injects InfoWindow CSS into document.head once, unbinds events via event.removeListener, uses idle for moveEnd, locks center on setZoom, and splices polyline cache on setMap(null)', () => {
     const removed: any[] = []
+    const qqBus = new Map<string, Set<(...args: any[]) => void>>()
+    let qqCenter = { lat: 39.90923, lng: 116.397428, getLat() { return this.lat }, getLng() { return this.lng } }
     setVendorNamespace('qqmap', {
       LatLng: class {
         constructor(public lat: number, public lng: number) {}
@@ -141,7 +148,15 @@ describe('vendor adapters regression suite', () => {
         getLat() { return this.lat }
       },
       Overlay: class {},
-      Map: class {},
+      Map: class {
+        getCenter() { return qqCenter }
+        setCenter(c: any) {
+          qqCenter = { lat: c.getLat(), lng: c.getLng(), getLat() { return this.lat }, getLng() { return this.lng } }
+        }
+        setZoom() {
+          qqCenter = { lat: 39.8, lng: 116.2, getLat() { return this.lat }, getLng() { return this.lng } }
+        }
+      },
       Marker: class {
         setMap = vi.fn()
       },
@@ -149,8 +164,15 @@ describe('vendor adapters regression suite', () => {
         setMap = vi.fn()
       },
       event: {
-        addListener: (_target: any, eventName: string, fn: (...args: any[]) => void) => ({ eventName, fn }),
-        removeListener: (handle: any) => removed.push(handle),
+        addListener: (_target: any, eventName: string, fn: (...args: any[]) => void) => {
+          if (!qqBus.has(eventName)) qqBus.set(eventName, new Set())
+          qqBus.get(eventName)!.add(fn)
+          return { eventName, fn }
+        },
+        removeListener: (handle: any) => {
+          qqBus.get(handle.eventName)?.delete(handle.fn)
+          removed.push(handle)
+        },
       },
     })
 
@@ -171,9 +193,21 @@ describe('vendor adapters regression suite', () => {
     const map = new QqmapMap({ container: el, controls: false })
     const cb = vi.fn()
     map.on('moveEnd', cb, null)
+    // Unchanged center on idle (e.g. zoom-only) does not emit moveEnd
+    qqBus.get('idle')?.forEach((fn) => fn())
+    expect(cb).toHaveBeenCalledTimes(0)
+    // Changed center on idle emits moveEnd once
+    qqCenter = { lat: 31.23, lng: 121.47, getLat() { return this.lat }, getLng() { return this.lng } }
+    qqBus.get('idle')?.forEach((fn) => fn())
+    expect(cb).toHaveBeenCalledTimes(1)
+    // setZoom locks center
+    map.setZoom(16)
+    expect(map.getCenter().getLng()).toBeCloseTo(121.47, 5)
+    expect(map.getCenter().getLat()).toBeCloseTo(31.23, 5)
+
     map.off('moveEnd', cb, null)
     expect(removed).toHaveLength(1)
-    expect(removed[0].eventName).toBe('center_changed')
+    expect(removed[0].eventName).toBe('idle')
 
     const marker = new QqmapMarker({ position: new QqmapLngLat(116, 39) } as any)
     const mClick = vi.fn()
@@ -423,12 +457,78 @@ describe('vendor adapters regression suite', () => {
     map.on('moveEnd', moveCb, null)
     mapBus.get('moveend')?.forEach((fn) => fn())
     expect(moveCb).toHaveBeenCalledTimes(1)
+
+    // zoomEnd coalesces rapid WebGL zoom_changed animation frames into 1 callback after 80ms
+    vi.useFakeTimers()
+    const zoomCb = vi.fn()
+    map.on('zoomEnd', zoomCb, null)
+    mapBus.get('zoom_changed')?.forEach((fn) => fn())
+    mapBus.get('zoom_changed')?.forEach((fn) => fn())
+    mapBus.get('zoom_changed')?.forEach((fn) => fn())
+    expect(zoomCb).toHaveBeenCalledTimes(0)
+    vi.advanceTimersByTime(80)
+    expect(zoomCb).toHaveBeenCalledTimes(1)
+
+    // Pending zoomEnd timer is cleared on off()
+    mapBus.get('zoom_changed')?.forEach((fn) => fn())
+    map.off('zoomEnd', zoomCb, null)
+    vi.advanceTimersByTime(100)
+    expect(zoomCb).toHaveBeenCalledTimes(1)
+
+    // Pending zoomEnd timer is cleared on destroy()
+    const zoomCb2 = vi.fn()
+    map.on('zoomEnd', zoomCb2, null)
+    mapBus.get('zoom_changed')?.forEach((fn) => fn())
     map.destroy()
+    vi.advanceTimersByTime(100)
+    expect(zoomCb2).toHaveBeenCalledTimes(0)
+    vi.useRealTimers()
     expect(mapBus.get('moveend')?.size ?? 0).toBe(0)
   })
 
-  it('google: defaults to raw wgs84 coordinates, removes listener handles, reads Bounds lat/lng functions, passes visible to Polygon, and rejects failed geocoder', async () => {
+  it('qqmapgl: setZoom clones mutable native LatLng before restoring center', () => {
+    const mutableCenter = {
+      lat: 39.90923,
+      lng: 116.397428,
+      getLat() { return this.lat },
+      getLng() { return this.lng },
+    }
+    let restored: any
+    setVendorNamespace('qqmapgl', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+        getLat() { return this.lat }
+        getLng() { return this.lng }
+      },
+      Map: class {
+        on() {}
+        off() {}
+        getZoom() { return 15 }
+        getCenter() { return mutableCenter }
+        setZoom() {
+          // Mutate the original LatLng object in-place
+          mutableCenter.lat = 39.5
+          mutableCenter.lng = 116.1
+        }
+        setCenter(c: any) {
+          restored = c
+          mutableCenter.lat = c.getLat()
+          mutableCenter.lng = c.getLng()
+        }
+        destroy() {}
+      },
+    })
+    const map = new QqmapglMap({ container: document.createElement('div'), controls: false })
+    map.setZoom(16)
+    expect(restored.getLng()).toBeCloseTo(116.397428, 6)
+    expect(restored.getLat()).toBeCloseTo(39.90923, 6)
+    map.destroy()
+  })
+
+  it('google: defaults to raw wgs84 coordinates, uses idle for moveEnd, locks center on setZoom, removes listener handles, reads Bounds lat/lng functions, passes visible to Polygon, and rejects failed geocoder', async () => {
     const removeFn = vi.fn()
+    const gBus = new Map<string, Set<(...args: any[]) => void>>()
+    let gCenter: any = undefined
     setVendorNamespace('google', {
       LatLng: class {
         constructor(private _lat: number, private _lng: number) {}
@@ -442,8 +542,21 @@ describe('vendor adapters regression suite', () => {
         getCenter() { return this.sw }
       },
       Map: class {
-        addListener() { return { remove: removeFn } }
-        getCenter() { return undefined }
+        addListener(ev: string, fn: (...args: any[]) => void) {
+          if (!gBus.has(ev)) gBus.set(ev, new Set())
+          gBus.get(ev)!.add(fn)
+          return {
+            remove: () => {
+              gBus.get(ev)?.delete(fn)
+              removeFn(ev)
+            },
+          }
+        }
+        getCenter() { return gCenter }
+        setCenter(c: any) { gCenter = c }
+        setZoom() {
+          gCenter = { lng: () => 139.0, lat: () => 35.0 }
+        }
       },
       Polygon: class {
         visible = true
@@ -465,10 +578,28 @@ describe('vendor adapters regression suite', () => {
     const map = new GoogleMap({ container: el, center: pt, controls: false })
     expect(el.classList.contains('sparknest-map-wrapper')).toBe(true)
 
+    const moveCb = vi.fn()
+    map.on('moveEnd', moveCb, null)
+    expect(gBus.get('idle')?.size).toBe(1)
+    expect(gBus.get('center_changed')?.size ?? 0).toBe(0)
+    // Unchanged center on idle does not fire moveEnd
+    gBus.get('idle')?.forEach((fn) => fn())
+    expect(moveCb).toHaveBeenCalledTimes(0)
+    // Changed center on idle fires moveEnd synchronously
+    gCenter = { lng: () => 140.0, lat: () => 36.0 }
+    gBus.get('idle')?.forEach((fn) => fn())
+    expect(moveCb).toHaveBeenCalledTimes(1)
+    // setZoom locks center
+    map.setZoom(16)
+    expect(map.getCenter().getLng()).toBeCloseTo(140.0, 5)
+    expect(map.getCenter().getLat()).toBeCloseTo(36.0, 5)
+    map.off('moveEnd', moveCb, null)
+    expect(gBus.get('idle')?.size ?? 0).toBe(0)
+
     const cb = vi.fn()
     map.on('zoomEnd', cb, null)
     map.off('zoomEnd', cb, null)
-    expect(removeFn).toHaveBeenCalledTimes(1)
+    expect(removeFn).toHaveBeenCalledWith('zoom_changed')
 
     const bounds = new GoogleBounds(new GoogleLngLat(120, 30), new GoogleLngLat(121, 31))
     expect(bounds.getSouthWest().getLng()).toBe(120)
@@ -485,8 +616,11 @@ describe('vendor adapters regression suite', () => {
     await expect(map.geocoder(new GoogleLngLat(120, 30))).rejects.toThrow(/ZERO_RESULTS/)
   })
 
-  it('bmapgl: removes wrapped event listeners, reads Point lng/lat in Bounds, and resolves geocoder address + 6-digit adcode', async () => {
+  it('bmapgl: removes wrapped event listeners, disables animation and locks center on setZoom/setCenter, reads Point lng/lat in Bounds, and resolves geocoder address + 6-digit adcode', async () => {
     const bus = new Map<string, Set<(...args: any[]) => void>>()
+    const setZoomSpy = vi.fn()
+    const setCenterSpy = vi.fn()
+    let bCenter = { lng: 116.3, lat: 39.9 }
     setVendorNamespace('bmapgl', {
       Point: class {
         constructor(public lng: number, public lat: number) {}
@@ -507,6 +641,13 @@ describe('vendor adapters regression suite', () => {
         disableScrollWheelZoom = vi.fn()
         enableDoubleClickZoom = vi.fn()
         disableDoubleClickZoom = vi.fn()
+        getCenter() { return bCenter }
+        setZoom = setZoomSpy.mockImplementation(() => {
+          bCenter = { lng: 116.1, lat: 39.5 }
+        })
+        setCenter = setCenterSpy.mockImplementation((pt: any) => {
+          bCenter = pt
+        })
         addEventListener(ev: string, fn: (...args: any[]) => void) {
           if (!bus.has(ev)) bus.set(ev, new Set())
           bus.get(ev)!.add(fn)
@@ -529,6 +670,15 @@ describe('vendor adapters regression suite', () => {
     const map = new BmapMap({ container: el, center: new BmapLngLat(116.3, 39.9), controls: false })
     expect((map.getOrg() as any).enableDragging).toHaveBeenCalled()
     expect((map.getOrg() as any).enableScrollWheelZoom).toHaveBeenCalled()
+
+    map.setZoom(16)
+    expect(setZoomSpy).toHaveBeenCalledWith(16, { noAnimation: true })
+    expect(setCenterSpy).toHaveBeenCalledWith(expect.anything(), { noAnimation: true })
+    expect(bCenter.lng).toBeCloseTo(116.3, 5)
+    expect(bCenter.lat).toBeCloseTo(39.9, 5)
+
+    map.setCenter(new BmapLngLat(121.47, 31.23))
+    expect(setCenterSpy).toHaveBeenLastCalledWith(expect.anything(), { noAnimation: true })
 
     const cb = vi.fn()
     map.on('moveEnd', cb, null)

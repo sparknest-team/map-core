@@ -144,7 +144,7 @@ export default class Map extends Basic implements IMap {
       eventName = 'zoomend'
       handler = () => callback.call(context, { zoom: this.readSafeZoom() })
     } else if (method === 'moveEnd') {
-      eventName = 'mapmove'
+      eventName = 'moveend'
       handler = () => {
         const pt = this.readSafeCenter()
         callback.call(context, { lngLat: pt, lng: pt.getLng(), lat: pt.getLat() })
@@ -212,7 +212,7 @@ export default class Map extends Basic implements IMap {
 
   public setCenter(lngLat: ILngLat): void {
     this.fallbackCenter = new LngLat(lngLat.getLng(), lngLat.getLat())
-    this.self.setCenter(unwrapVendorLngLat(lngLat, 'amap', LngLat))
+    this.self.setCenter(unwrapVendorLngLat(lngLat, 'amap', LngLat), true)
   }
 
   public getCenter(): ILngLat {

@@ -364,4 +364,59 @@ describe('Unified MapControlsManager & Native Vendor Control Suppression', () =>
 
     map.destroy()
   })
+
+  it('re-locks center on async zoomEnd when a vendor zoom animation drifts after setZoom returns', () => {
+    vi.useFakeTimers()
+    let currentZoom = 15
+    let currentCenter = { lat: 39.90923, lng: 116.397428, getLat() { return this.lat }, getLng() { return this.lng } }
+    const bus = new Map<string, Set<(...args: any[]) => void>>()
+
+    setVendorNamespace('qqmap', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+        getLat() { return this.lat }
+        getLng() { return this.lng }
+      },
+      Map: class {
+        getZoom() { return currentZoom }
+        setZoom(z: number) { currentZoom = z }
+        getCenter() { return currentCenter }
+        setCenter(c: any) {
+          currentCenter = {
+            lat: c.getLat(),
+            lng: c.getLng(),
+            getLat() { return this.lat },
+            getLng() { return this.lng },
+          }
+        }
+      },
+      event: {
+        addListener: (_t: any, ev: string, fn: (...args: any[]) => void) => {
+          if (!bus.has(ev)) bus.set(ev, new Set())
+          bus.get(ev)!.add(fn)
+          return { ev, fn }
+        },
+        removeListener: (h: any) => bus.get(h.ev)?.delete(h.fn),
+      },
+    })
+
+    const container = document.createElement('div')
+    const map = new QqmapMap({ container, zoom: 15 })
+    const zoomInBtn = container.querySelector('.sparknest-map-control-zoom-in') as HTMLButtonElement
+    zoomInBtn.click()
+    expect(currentZoom).toBe(16)
+
+    // Simulate async zoom animation drifting center right before zoom_changed fires
+    currentCenter = {
+      lat: 39.88,
+      lng: 116.45,
+      getLat() { return this.lat },
+      getLng() { return this.lng },
+    }
+    bus.get('zoom_changed')?.forEach((fn) => fn())
+    expect(map.getCenter().getLng()).toBeCloseTo(116.397428, 6)
+    expect(map.getCenter().getLat()).toBeCloseTo(39.90923, 6)
+
+    map.destroy()
+  })
 })

@@ -1,5 +1,13 @@
 # @sparknest/map-core-mcp
 
+## 1.2.2
+
+### Patch Changes
+
+- Sync bundled MCP catalog with `@sparknest/map-core@1.2.2`.
+- Updated dependencies []:
+  - @sparknest/map-core@1.2.2
+
 ## 1.2.1
 
 ### Patch Changes

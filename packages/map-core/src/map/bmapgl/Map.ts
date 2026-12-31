@@ -219,12 +219,20 @@ export default class Map extends Basic implements IMap {
 
   public setZoom(level: number): void {
     this.fallbackZoom = level
-    this.self.setZoom(level)
+    const curCenter = this.self.getCenter?.()
+    const clonedCenter =
+      curCenter && typeof curCenter.lng === 'number' && typeof curCenter.lat === 'number'
+        ? unwrapVendorLngLat(LngLat.fromNative(curCenter), 'bmapgl', LngLat)
+        : curCenter
+    this.self.setZoom(level, { noAnimation: true })
+    if (clonedCenter && typeof this.self.setCenter === 'function') {
+      this.self.setCenter(clonedCenter, { noAnimation: true })
+    }
   }
 
   public setCenter(lngLat: ILngLat): void {
     this.fallbackCenter = new LngLat(lngLat.getLng(), lngLat.getLat())
-    this.self.setCenter(unwrapVendorLngLat(lngLat, 'bmapgl', LngLat))
+    this.self.setCenter(unwrapVendorLngLat(lngLat, 'bmapgl', LngLat), { noAnimation: true })
   }
 
   public getCenter(): ILngLat {

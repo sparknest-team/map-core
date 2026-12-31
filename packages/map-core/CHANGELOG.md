@@ -1,5 +1,13 @@
 # @sparknest/map-core
 
+## 1.2.2
+
+### Patch Changes
+
+- Use settled native events for `moveEnd` (`amap` `moveend`, `qqmap` / `google` `idle` with center deduplication) and debounce WebGL `qqmapgl` `zoomEnd` (`zoom_changed`, 80ms) to eliminate mid-drag and animation event storms.
+- Disable animations and lock center across `setZoom` / `setCenter` (`amap`, `bmapgl`, `qqmap`, `qqmapgl`, `google`), plus add a one-shot post-`zoomEnd` center anchor in `MapControlsManager`.
+- Fix `google/Map` `moveEnd` comparison bug where `getCenter()` mutated cached `this.center` before equality check.
+
 ## 1.2.1
 
 ### Patch Changes

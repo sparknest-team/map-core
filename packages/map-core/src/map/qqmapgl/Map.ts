@@ -33,6 +33,7 @@ interface QqmapglListenerRecord {
   callback: (e?: any) => void
   context: any
   handler: (e?: any) => void
+  timer?: ReturnType<typeof setTimeout>
 }
 
 export interface QqmapglTrackableOverlay {
@@ -185,7 +186,23 @@ export default class Map extends Basic implements IMap {
       handler = () => callback.call(context, undefined)
     } else if (method === 'zoomEnd') {
       eventName = 'zoom_changed'
-      handler = () => callback.call(context, { zoom: this.readSafeZoom() })
+      const record: QqmapglListenerRecord = {
+        method,
+        eventName,
+        callback,
+        context,
+        handler: () => {},
+      }
+      record.handler = () => {
+        if (record.timer) clearTimeout(record.timer)
+        record.timer = setTimeout(() => {
+          record.timer = undefined
+          callback.call(context, { zoom: this.readSafeZoom() })
+        }, 80)
+      }
+      this.self.on?.(eventName, record.handler)
+      this.listeners.push(record)
+      return
     } else if (method === 'moveEnd') {
       eventName = 'moveend'
       handler = () => {
@@ -218,6 +235,10 @@ export default class Map extends Basic implements IMap {
         item.callback === callback &&
         (context === undefined || item.context === context)
       if (matched) {
+        if (item.timer) {
+          clearTimeout(item.timer)
+          item.timer = undefined
+        }
         this.self.off?.(item.eventName, item.handler)
       }
       return !matched
@@ -242,6 +263,10 @@ export default class Map extends Basic implements IMap {
   public destroy(): void {
     this.controlsManager.destroy()
     for (const item of this.listeners) {
+      if (item.timer) {
+        clearTimeout(item.timer)
+        item.timer = undefined
+      }
       this.self.off?.(item.eventName, item.handler)
     }
     this.listeners = []
@@ -267,9 +292,12 @@ export default class Map extends Basic implements IMap {
   public setZoom(level: number): void {
     this.fallbackZoom = level
     const curCenter = this.self.getCenter?.()
+    const clonedCenter = curCenter
+      ? unwrapVendorLngLat(LngLat.fromNative(curCenter), 'qqmapgl', LngLat)
+      : undefined
     this.self.setZoom(level)
-    if (curCenter && typeof this.self.setCenter === 'function') {
-      this.self.setCenter(curCenter)
+    if (clonedCenter && typeof this.self.setCenter === 'function') {
+      this.self.setCenter(clonedCenter)
     }
   }
 
