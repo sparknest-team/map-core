@@ -150,9 +150,25 @@ function normalizeControlsConfig(input?: boolean | MapControlsConfig): ResolvedC
   }
 }
 
+const STOP_PROPAGATION_EVENTS = [
+  'click',
+  'dblclick',
+  'mousedown',
+  'mouseup',
+  'mousemove',
+  'pointerdown',
+  'pointerup',
+  'pointermove',
+  'touchstart',
+  'touchend',
+  'touchmove',
+  'wheel',
+  'contextmenu',
+] as const
+
 function stopMapPropagation(el: HTMLElement): void {
   const stop = (ev: Event) => ev.stopPropagation()
-  for (const name of ['click', 'dblclick', 'mousedown', 'pointerdown', 'touchstart', 'wheel']) {
+  for (const name of STOP_PROPAGATION_EVENTS) {
     el.addEventListener(name, stop)
   }
 }
@@ -576,17 +592,36 @@ export class MapControlsManager {
       surface.className = 'sparknest-map-control-surface sparknest-map-control-zoom'
       stopMapPropagation(surface)
 
+      const applyCenterLockedZoom = (targetZoom: number) => {
+        const cur = this.safeGetZoom()
+        const next = Math.max(r.zoom.minZoom, Math.min(r.zoom.maxZoom, targetZoom))
+        if (next === cur) {
+          this.syncZoomState(next)
+          return
+        }
+        const centerBefore = this.safeGetCenter()
+        this.map.setZoom(next)
+        if (centerBefore) {
+          const centerAfter = this.safeGetCenter()
+          if (
+            !centerAfter ||
+            Math.abs(centerAfter.getLng() - centerBefore.getLng()) > 1e-7 ||
+            Math.abs(centerAfter.getLat() - centerBefore.getLat()) > 1e-7
+          ) {
+            this.map.setCenter(centerBefore)
+          }
+        }
+        this.syncZoomState(next)
+        this.syncScaleState(next)
+      }
+
       const inBtn = document.createElement('button')
       inBtn.type = 'button'
       inBtn.className = 'sparknest-map-control-button sparknest-map-control-zoom-in'
       inBtn.setAttribute('aria-label', 'Zoom in')
       inBtn.innerHTML = ZOOM_IN_SVG
       inBtn.addEventListener('click', () => {
-        const cur = this.safeGetZoom()
-        const next = Math.min(r.zoom.maxZoom, cur + r.zoom.step)
-        this.map.setZoom(next)
-        this.syncZoomState(next)
-        this.syncScaleState(next)
+        applyCenterLockedZoom(this.safeGetZoom() + r.zoom.step)
       })
 
       const divider = document.createElement('div')
@@ -599,11 +634,7 @@ export class MapControlsManager {
       outBtn.setAttribute('aria-label', 'Zoom out')
       outBtn.innerHTML = ZOOM_OUT_SVG
       outBtn.addEventListener('click', () => {
-        const cur = this.safeGetZoom()
-        const next = Math.max(r.zoom.minZoom, cur - r.zoom.step)
-        this.map.setZoom(next)
-        this.syncZoomState(next)
-        this.syncScaleState(next)
+        applyCenterLockedZoom(this.safeGetZoom() - r.zoom.step)
       })
 
       surface.append(inBtn, divider, outBtn)
@@ -661,15 +692,29 @@ export class MapControlsManager {
     return 15
   }
 
-  private safeGetLat(): number {
+  private safeGetCenter(): ILngLat | undefined {
     try {
       const c = this.map.getCenter()
+      const lng = c?.getLng?.()
       const lat = c?.getLat?.()
-      if (typeof lat === 'number' && Number.isFinite(lat)) {
-        return Math.max(-85, Math.min(85, lat))
+      if (
+        typeof lng === 'number' &&
+        Number.isFinite(lng) &&
+        typeof lat === 'number' &&
+        Number.isFinite(lat)
+      ) {
+        return this.createLngLat(lng, lat)
       }
     } catch {
       // Fallback if native map has not initialized center getter
+    }
+    return undefined
+  }
+
+  private safeGetLat(): number {
+    const center = this.safeGetCenter()
+    if (center) {
+      return Math.max(-85, Math.min(85, center.getLat()))
     }
     return 39.90923
   }
