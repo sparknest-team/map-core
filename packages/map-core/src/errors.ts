@@ -44,3 +44,22 @@ export class MapLoadTimeoutError extends MapLoadError {
     super(vendor, url, `not ready within ${timeoutMs}ms`)
   }
 }
+
+export type MapLocateErrorCode =
+  | 'UNSUPPORTED'
+  | 'PERMISSION_DENIED'
+  | 'POSITION_UNAVAILABLE'
+  | 'TIMEOUT'
+  | 'ABORTED'
+  | 'UNKNOWN'
+
+/** 浏览器定位失败（不支持、权限拒绝、位置不可用、超时或主动取消）。 */
+export class MapLocateError extends MapError {
+  constructor(
+    public readonly code: MapLocateErrorCode,
+    message: string,
+    public readonly cause?: unknown,
+  ) {
+    super(message)
+  }
+}

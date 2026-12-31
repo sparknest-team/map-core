@@ -1,6 +1,18 @@
-import type { ILngLat } from './ILngLat'
 import type { IBase } from './IBase'
-import type { IMap } from './IMap'
+import type { ILngLat } from './ILngLat'
+import type { IMap, MapClickEvent } from './IMap'
+
+export interface MarkerMovingEvent {
+  passedPath: ILngLat[]
+}
+
+export interface MarkerEventMap {
+  click: MapClickEvent
+  moving: MarkerMovingEvent
+  moveEnd: any
+}
+
+export type MarkerEventName = keyof MarkerEventMap
 
 export interface IMarker extends IBase {
   setZIndex(index: number): void
@@ -13,9 +25,19 @@ export interface IMarker extends IBase {
 
   setMap(map: IMap | null): void
 
-  on(method: string, callback: (e: any) => void, context?: any): void
+  on<K extends MarkerEventName>(
+    event: K,
+    callback: (payload: MarkerEventMap[K]) => void,
+    context?: any,
+  ): void
+  on(event: string, callback: (e: any) => void, context?: any): void
 
-  off(method: string, callback: (e: any) => void, context?: any): void
+  off<K extends MarkerEventName>(
+    event: K,
+    callback: (payload: MarkerEventMap[K]) => void,
+    context?: any,
+  ): void
+  off(event: string, callback: (e: any) => void, context?: any): void
 
   moveTo?(lngLat: ILngLat, time: number): void
 

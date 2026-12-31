@@ -5,6 +5,7 @@
  */
 import { MapConfigError } from '../errors'
 import { loadVendorSdk } from '../loader/load-vendor-sdk'
+import { ensureMapCoreStyle } from '../style/inject-style'
 import amapVendor from '../map/amap'
 import qqmapVendor from '../map/qqmap'
 import qqmapglVendor from '../map/qqmapgl'
@@ -88,6 +89,10 @@ export async function createMapContext<V extends VendorId = VendorId>(
     (typeof config.geocoder === 'object' ? config.geocoder?.adcodeResolver : undefined)
   setVendorAdcodeResolver(vendor, effectiveAdcodeResolver)
 
+  if (config.loader?.nonce) {
+    ensureMapCoreStyle(config.loader.nonce)
+  }
+
   await loadVendorSdk(vendor, config.apiKey, {
     url: config.sdkUrl,
     timeoutMs: config.loader?.timeoutMs,
@@ -101,11 +106,23 @@ export async function createMapContext<V extends VendorId = VendorId>(
   })
 
   const classes = VENDOR_CLASSES[vendor]
+  const RawMapCtor = classes.Map as new (adapter: IMapAdapter) => IMap
+  const BoundMapCtor =
+    config.controls !== undefined
+      ? (class ContextBoundMap extends RawMapCtor {
+          constructor(adapter: IMapAdapter = {}) {
+            super({
+              ...adapter,
+              controls: adapter.controls !== undefined ? adapter.controls : config.controls,
+            })
+          }
+        } as new (adapter: IMapAdapter) => IMap)
+      : RawMapCtor
   const SearchServiceCtor = classes.SearchService
   return {
     vendor: vendor as V,
     coordinateType,
-    Map: classes.Map,
+    Map: BoundMapCtor,
     LngLat: classes.LngLat,
     Marker: classes.Marker,
     InfoWindow: classes.InfoWindow,

@@ -1,13 +1,29 @@
 import { getVendorNamespace } from '../vendor-ns'
+import Basic from '../base/Basic'
 import { getBoundsFromPoints } from '../base/bounds'
 import { createClickPayload, unwrapVendorLngLat } from '../base/interop'
 import { computeDistanceMeters } from '../base/location'
+import {
+  isControlEventName,
+  MapControlsManager,
+  resolveContainerElement,
+} from '../base/MapControlsManager'
 import { runSdkGeocoder } from '../base/sdk-geocoder'
 import { getVendorCoordinateType } from '../base/vendor-coord'
-import util from './util'
+import type {
+  GeocoderRequestOptions,
+  IBounds,
+  IGeocoder,
+  ILngLat,
+  IMap,
+  IMapAdapter,
+  IPixel,
+  MapControlsConfig,
+  MapLocateEvent,
+  MapLocateRequestOptions,
+} from '../interface'
 import LngLat from './LngLat'
-import Basic from '../base/Basic'
-import type { GeocoderRequestOptions, IBounds, IGeocoder, ILngLat, IMap, IMapAdapter, IPixel } from '../interface'
+import util from './util'
 
 interface AmapListenerRecord {
   method: string
@@ -20,9 +36,18 @@ interface AmapListenerRecord {
 export default class Map extends Basic implements IMap {
   public readonly vendor = 'amap' as const
   private listeners: AmapListenerRecord[] = []
+  private readonly containerEl?: HTMLElement
+  private readonly controlsManager: MapControlsManager
+  private fallbackCenter: LngLat
+  private fallbackZoom: number
 
   constructor(adapter: IMapAdapter) {
     super()
+    this.fallbackZoom = adapter.zoom ?? 15
+    this.fallbackCenter = adapter.center
+      ? new LngLat(adapter.center.getLng(), adapter.center.getLat())
+      : new LngLat(116.397428, 39.90923)
+
     const params: any = {
       zoomEnable: true,
       resizeEnable: true,
@@ -59,24 +84,36 @@ export default class Map extends Basic implements IMap {
       params.doubleClickZoom = Boolean(adapter.zoomEnable)
     }
 
-    if (typeof adapter.container === 'string') {
-      const dom = typeof document !== 'undefined' ? document.getElementById(adapter.container) : null
-      dom?.classList.add('sparknest-map-wrapper')
-    } else if (typeof HTMLElement !== 'undefined' && adapter.container instanceof HTMLElement) {
-      adapter.container.classList.add('sparknest-map-wrapper')
-    }
-
+    this.containerEl = resolveContainerElement(adapter.container)
     this.self = new (getVendorNamespace('amap').Map)(adapter.container, params)
-    if (adapter.zoomControl && params.zoomEnable) {
-      const toolBar = new (getVendorNamespace('amap').ToolBar)({
-        visible: true,
-        ruler: adapter.zoomControl || false,
-        locate: false,
-        position: 'RB',
-        direction: adapter.panControl || false,
-      })
-      this.self.addControl(toolBar)
-    }
+    this.controlsManager = new MapControlsManager(
+      this,
+      'amap',
+      this.containerEl,
+      (lng, lat) => new LngLat(lng, lat),
+      Boolean(params.zoomEnable),
+      adapter.controls,
+    )
+  }
+
+  public setControls(controls: boolean | MapControlsConfig): void {
+    this.controlsManager.setControls(controls)
+  }
+
+  public getControls(): MapControlsConfig {
+    return this.controlsManager.getControls()
+  }
+
+  public locate(options?: MapLocateRequestOptions): Promise<MapLocateEvent> {
+    return this.controlsManager.locate(options)
+  }
+
+  public setFullscreen(fullscreen: boolean): Promise<void> {
+    return this.controlsManager.setFullscreen(fullscreen)
+  }
+
+  public isFullscreen(): boolean {
+    return this.controlsManager.isFullscreen()
   }
 
   public getDistance(lngLat1: ILngLat, lngLat2: ILngLat): number {
@@ -85,27 +122,33 @@ export default class Map extends Basic implements IMap {
     if (typeof p1?.distance === 'function') {
       return p1.distance(p2)
     }
-    return computeDistanceMeters(lngLat1.getLng(), lngLat1.getLat(), lngLat2.getLng(), lngLat2.getLat())
+    return computeDistanceMeters(
+      lngLat1.getLng(),
+      lngLat1.getLat(),
+      lngLat2.getLng(),
+      lngLat2.getLat(),
+    )
   }
 
-  public addControl(type: string) {
-    if (type === 'toolbar') {
-      const toolBar = new (getVendorNamespace('amap').ToolBar)({
-        visible: true,
-      })
-      this.self.addControl(toolBar)
+  public on(method: string, callback: (e?: any) => void, context?: any): void {
+    if (isControlEventName(method)) {
+      this.controlsManager.on(method, callback, context)
+      return
     }
-  }
-
-  public on(method: string, callback: (e?: any) => void, context?: any) {
     let eventName = ''
-    let handler: (e?: any) => void = callback
-    if (method === 'tilesloaded') {
+    let handler: ((e?: any) => void) | undefined
+    if (method === 'tilesLoaded') {
       eventName = 'complete'
-    } else if (method === 'zoomend') {
+      handler = () => callback.call(context, undefined)
+    } else if (method === 'zoomEnd') {
       eventName = 'zoomend'
-    } else if (method === 'moveend') {
+      handler = () => callback.call(context, { zoom: this.readSafeZoom() })
+    } else if (method === 'moveEnd') {
       eventName = 'mapmove'
+      handler = () => {
+        const pt = this.readSafeCenter()
+        callback.call(context, { lngLat: pt, lng: pt.getLng(), lat: pt.getLat() })
+      }
     } else if (method === 'click') {
       eventName = 'click'
       handler = (e: any) => {
@@ -114,25 +157,30 @@ export default class Map extends Basic implements IMap {
         callback.call(context, createClickPayload(pt, px, e))
       }
     }
-    if (!eventName) return
-    this.self.on(eventName, handler, context)
+    if (!eventName || !handler) return
+    this.self.on?.(eventName, handler, context)
     this.listeners.push({ method, eventName, callback, context, handler })
   }
 
-  public off(method: string, callback: (e?: any) => void, context?: any) {
+  public off(method: string, callback: (e?: any) => void, context?: any): void {
+    if (isControlEventName(method)) {
+      this.controlsManager.off(method, callback, context)
+      return
+    }
     this.listeners = this.listeners.filter((item) => {
       const matched =
         item.method === method &&
         item.callback === callback &&
         (context === undefined || item.context === context)
       if (matched) {
-        this.self.off(item.eventName, item.handler, item.context)
+        this.self.off?.(item.eventName, item.handler, item.context)
       }
       return !matched
     })
   }
 
-  public destroy() {
+  public destroy(): void {
+    this.controlsManager.destroy()
     for (const item of this.listeners) {
       this.self.off?.(item.eventName, item.handler, item.context)
     }
@@ -140,11 +188,11 @@ export default class Map extends Basic implements IMap {
     this.self.destroy?.()
   }
 
-  public clearMap() {
+  public clearMap(): void {
     this.self.clearMap()
   }
 
-  public clearInfoWindow() {
+  public clearInfoWindow(): void {
     this.self.clearInfoWindow()
   }
 
@@ -152,11 +200,13 @@ export default class Map extends Basic implements IMap {
     return this.self.getZoom()
   }
 
-  public setZoom(level: number) {
+  public setZoom(level: number): void {
+    this.fallbackZoom = level
     this.self.setZoom(level)
   }
 
-  public setCenter(lngLat: ILngLat) {
+  public setCenter(lngLat: ILngLat): void {
+    this.fallbackCenter = new LngLat(lngLat.getLng(), lngLat.getLat())
     this.self.setCenter(unwrapVendorLngLat(lngLat, 'amap', LngLat))
   }
 
@@ -165,14 +215,14 @@ export default class Map extends Basic implements IMap {
   }
 
   public getContainer(): HTMLElement {
-    return this.self.getContainer()
+    return this.self.getContainer?.() ?? (this.containerEl as HTMLElement)
   }
 
   public getBounds(): IBounds {
     return util.convertBounds(this.self.getBounds())
   }
 
-  public setBounds(bounds: IBounds) {
+  public setBounds(bounds: IBounds): void {
     this.self.setBounds(bounds.getOrg())
   }
 
@@ -204,7 +254,23 @@ export default class Map extends Basic implements IMap {
     return util.convertPixel(raw)
   }
 
-  public panTo(params: any) {
+  public panTo(params: any): void {
     this.self.panTo(params)
+  }
+
+  private readSafeZoom(): number {
+    if (typeof this.self?.getZoom === 'function') {
+      const z = this.self.getZoom()
+      if (typeof z === 'number' && Number.isFinite(z)) return z
+    }
+    return this.fallbackZoom
+  }
+
+  private readSafeCenter(): ILngLat {
+    if (typeof this.self?.getCenter === 'function') {
+      const raw = this.self.getCenter()
+      if (raw) return LngLat.fromNative(raw)
+    }
+    return this.fallbackCenter
   }
 }

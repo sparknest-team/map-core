@@ -218,7 +218,7 @@ export default class Marker extends Basic implements IMarker {
     this.self = this.domOverlay
   }
 
-  private dispatchEvent(type: 'click' | 'moving' | 'moveend', e: any): void {
+  private dispatchEvent(type: 'click' | 'moving' | 'moveEnd', e: any): void {
     const matched = this.listeners.filter((l) => l.method === type)
     if (!matched.length) return
 

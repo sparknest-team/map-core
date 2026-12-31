@@ -1,5 +1,13 @@
 # @sparknest/map-core-mcp
 
+## 1.2.0
+
+### Minor Changes
+
+- Sync docs, demos, and bundled MCP catalog with `@sparknest/map-core@1.2.0` (unified Glass Pill map controls, `ensureMapCoreStyle`, and standardized `camelCase` map/marker events).
+- Updated dependencies []:
+  - @sparknest/map-core@1.2.0
+
 ## 1.1.0
 
 ### Minor Changes

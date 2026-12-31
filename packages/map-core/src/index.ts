@@ -86,7 +86,7 @@ export {
 } from './map/base/vendor-coord'
 
 // 样式运行时按需注入（零外部 CSS 依赖，支持 CSP nonce）
-export { ensureInfoWindowStyle } from './style/inject-style'
+export { ensureMapCoreStyle } from './style/inject-style'
 
 // 坐标转换与球面工具
 export * as tools from './map/base/location'
@@ -102,11 +102,13 @@ export {
   MapNotInitializedError,
   MapLoadError,
   MapLoadTimeoutError,
+  MapLocateError,
 } from './errors'
+export type { MapLocateErrorCode } from './errors'
 
 export type { VendorId } from './types'
 
 declare const __MAP_CORE_VERSION__: string | undefined
 
 export const VERSION: string =
-  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.1.0'
+  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.2.0'

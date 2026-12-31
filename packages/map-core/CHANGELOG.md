@@ -1,5 +1,15 @@
 # @sparknest/map-core
 
+## 1.2.0
+
+### Minor Changes
+
+- Unconditionally disable all native vendor UI controls across `amap`, `qqmap`, `qqmapgl`, `google`, and `bmapgl` (including removing `'ToolBar'` from `DEFAULT_AMAP_PLUGINS`, legacy `IMapAdapter` control fields, and `IMap.addControl`).
+- Implement unified self-rendered Glass Pill map controls inside `@sparknest/map-core` (`controls?: boolean | MapControlsConfig`, `map.setControls`, `map.getControls`, `map.locate`, `map.setFullscreen`, `map.isFullscreen`):
+  - Default enabled: `locate` (browser geolocation with automatic WGS-84 to `coordinateType` conversion and `MapLocateError` callbacks/events) and `zoom` (`bottom-right`); optional `scale` (`bottom-left`) and `fullscreen` (`top-right` with CSS viewport fallback).
+  - Auto-inject styles via `ensureMapCoreStyle(nonce?)` with Light / Dark skins that automatically inherit Cedar (`--c-sys-*`) and Maple (`--mp-sys-*`) theme tokens across all built-in and `fromSeed` presets, plus `--sparknest-map-control-*` CSS custom properties.
+- Standardize all `IMap` and `IMarker` event names to strict `camelCase` (`click`, `moveEnd`, `zoomEnd`, `tilesLoaded`, `locate`, `locateError`, `fullscreenChange`, `moving`).
+
 ## 1.1.0
 
 ### Minor Changes

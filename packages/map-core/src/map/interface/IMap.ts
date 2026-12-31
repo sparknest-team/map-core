@@ -1,7 +1,16 @@
-import type { ILngLat } from './ILngLat'
-import type { IBounds } from './IBounds'
-import type { IPixel } from './IPixel'
+import type { MapLocateError } from '../../errors'
 import type { IBase } from './IBase'
+import type { IBounds } from './IBounds'
+import type {
+  MapControlsConfig,
+  MapFullscreenChangeEvent,
+  MapLocateEvent,
+  MapLocateRequestOptions,
+  MapMoveEndEvent,
+  MapZoomEndEvent,
+} from './IControls'
+import type { ILngLat } from './ILngLat'
+import type { IPixel } from './IPixel'
 import type { GeocoderRequestOptions, IGeocoder } from './ISearchService'
 
 /**
@@ -24,14 +33,44 @@ export interface MapClickEvent {
   originalEvent?: any
 }
 
+export interface MapEventMap {
+  click: MapClickEvent
+  moveEnd: MapMoveEndEvent
+  zoomEnd: MapZoomEndEvent
+  tilesLoaded: void
+  locate: MapLocateEvent
+  locateError: MapLocateError
+  fullscreenChange: MapFullscreenChangeEvent
+}
+
+export type MapEventName = keyof MapEventMap
+
 export interface IMap extends IBase {
   getDistance(lngLat1: ILngLat, lngLat2: ILngLat): number
 
-  addControl(type: string): void
+  on<K extends MapEventName>(
+    event: K,
+    callback: (payload: MapEventMap[K]) => void,
+    context?: any,
+  ): void
+  on(event: string, callback: (e?: any) => void, context?: any): void
 
-  on(method: string, callback: (e?: any) => void, context?: any): void
+  off<K extends MapEventName>(
+    event: K,
+    callback: (payload: MapEventMap[K]) => void,
+    context?: any,
+  ): void
+  off(event: string, callback: (e?: any) => void, context?: any): void
 
-  off(method: string, callback: (e?: any) => void, context?: any): void
+  setControls(controls: boolean | MapControlsConfig): void
+
+  getControls(): MapControlsConfig
+
+  locate(options?: MapLocateRequestOptions): Promise<MapLocateEvent>
+
+  setFullscreen(fullscreen: boolean): Promise<void>
+
+  isFullscreen(): boolean
 
   clearMap(): void
 
