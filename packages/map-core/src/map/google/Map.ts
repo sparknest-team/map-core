@@ -200,18 +200,14 @@ export default class Map extends Basic implements IMap {
         callback.call(context, { zoom: this.readSafeZoom() }),
       )
     } else if (method === 'moveEnd') {
-      record.handle = this.self.addListener('center_changed', () => {
+      record.handle = this.self.addListener('idle', () => {
+        const prevCenter = this.center
         const nextCenter = this.getCenter()
-        if (this.center && nextCenter && this.center.equals(nextCenter)) {
+        if (prevCenter && nextCenter && prevCenter.equals(nextCenter)) {
           return
         }
         this.center = nextCenter as LngLat
-        if (record.timer) clearTimeout(record.timer)
-        record.timer = setTimeout(() => {
-          record.timer = undefined
-          const pt = this.getCenter()
-          callback.call(context, { lngLat: pt, lng: pt.getLng(), lat: pt.getLat() })
-        }, 300)
+        callback.call(context, { lngLat: nextCenter, lng: nextCenter.getLng(), lat: nextCenter.getLat() })
       })
     } else if (method === 'click') {
       record.handle = this.self.addListener('click', (e: any) => {
@@ -272,7 +268,13 @@ export default class Map extends Basic implements IMap {
 
   public setZoom(level: number): void {
     this.fallbackZoom = level
+    const curCenter = this.self.getCenter?.()
+    const clonedCenter =
+      curCenter && typeof curCenter.lng === 'function' ? LngLat.fromNative(curCenter) : undefined
     this.self.setZoom(level)
+    if (clonedCenter && typeof this.self.setCenter === 'function') {
+      this.self.setCenter(unwrapVendorLngLat(clonedCenter, 'google', LngLat))
+    }
   }
 
   public setCenter(lngLat: ILngLat): void {

@@ -139,7 +139,7 @@ export function createMapCoreCatalog() {
 
   return {
     packageName: '@sparknest/map-core',
-    version: mapCore.VERSION ?? '1.2.1',
+    version: mapCore.VERSION ?? '1.2.2',
     listDocs() {
       return orderedDocs.map(({ slug, title, headings }) => ({ slug, title, headings }))
     },

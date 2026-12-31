@@ -204,11 +204,36 @@ export class MapControlsManager {
   private locating = false
   private locateSeq = 0
   private locateErrorTimer?: ReturnType<typeof setTimeout>
+  private zoomAnchor?: { center: ILngLat; timer: ReturnType<typeof setTimeout> }
   private fallbackFullscreen = false
   private mapListenersBound = false
   private destroyed = false
 
-  private readonly handleMapCameraChange = () => {
+  private clearZoomAnchor(): void {
+    if (this.zoomAnchor) {
+      clearTimeout(this.zoomAnchor.timer)
+      this.zoomAnchor = undefined
+    }
+  }
+
+  private readonly handleMapZoomEnd = () => {
+    if (this.zoomAnchor) {
+      const locked = this.zoomAnchor.center
+      this.clearZoomAnchor()
+      const centerAfter = this.safeGetCenter()
+      if (
+        !centerAfter ||
+        Math.abs(centerAfter.getLng() - locked.getLng()) > 1e-7 ||
+        Math.abs(centerAfter.getLat() - locked.getLat()) > 1e-7
+      ) {
+        this.map.setCenter(locked)
+      }
+    }
+    this.syncZoomState()
+    this.syncScaleState()
+  }
+
+  private readonly handleMapMoveEnd = () => {
     this.syncZoomState()
     this.syncScaleState()
   }
@@ -352,6 +377,7 @@ export class MapControlsManager {
       }
 
       this.setLocateVisualState('idle')
+      this.clearZoomAnchor()
       this.map.setCenter(lngLat)
       this.resolved.locate.onSuccess?.(payload)
       this.emit('locate', payload)
@@ -383,9 +409,10 @@ export class MapControlsManager {
       clearTimeout(this.locateErrorTimer)
       this.locateErrorTimer = undefined
     }
+    this.clearZoomAnchor()
     if (this.mapListenersBound) {
-      this.map.off('zoomEnd', this.handleMapCameraChange, this)
-      this.map.off('moveEnd', this.handleMapCameraChange, this)
+      this.map.off('zoomEnd', this.handleMapZoomEnd, this)
+      this.map.off('moveEnd', this.handleMapMoveEnd, this)
       this.mapListenersBound = false
     }
     if (typeof document !== 'undefined') {
@@ -518,8 +545,8 @@ export class MapControlsManager {
       r.locate.enabled || r.zoom.enabled || r.scale.enabled || r.fullscreen.enabled
     if (!anyEnabled) {
       if (this.mapListenersBound) {
-        this.map.off('zoomEnd', this.handleMapCameraChange, this)
-        this.map.off('moveEnd', this.handleMapCameraChange, this)
+        this.map.off('zoomEnd', this.handleMapZoomEnd, this)
+        this.map.off('moveEnd', this.handleMapMoveEnd, this)
         this.mapListenersBound = false
       }
       return
@@ -593,6 +620,7 @@ export class MapControlsManager {
       stopMapPropagation(surface)
 
       const applyCenterLockedZoom = (targetZoom: number) => {
+        this.clearZoomAnchor()
         const cur = this.safeGetZoom()
         const next = Math.max(r.zoom.minZoom, Math.min(r.zoom.maxZoom, targetZoom))
         if (next === cur) {
@@ -609,6 +637,10 @@ export class MapControlsManager {
             Math.abs(centerAfter.getLat() - centerBefore.getLat()) > 1e-7
           ) {
             this.map.setCenter(centerBefore)
+          }
+          this.zoomAnchor = {
+            center: centerBefore,
+            timer: setTimeout(() => this.clearZoomAnchor(), 450),
           }
         }
         this.syncZoomState(next)
@@ -663,8 +695,8 @@ export class MapControlsManager {
 
     if ((r.zoom.enabled || r.scale.enabled) && !this.mapListenersBound) {
       try {
-        this.map.on('zoomEnd', this.handleMapCameraChange, this)
-        this.map.on('moveEnd', this.handleMapCameraChange, this)
+        this.map.on('zoomEnd', this.handleMapZoomEnd, this)
+        this.map.on('moveEnd', this.handleMapMoveEnd, this)
         this.mapListenersBound = true
       } catch {
         // Ignore lightweight mock maps without full native event emitters

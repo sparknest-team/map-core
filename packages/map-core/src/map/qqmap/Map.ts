@@ -46,6 +46,7 @@ export default class Map extends Basic implements IMap {
   private readonly containerEl?: HTMLElement
   private readonly controlsManager: MapControlsManager
   private fallbackCenter: LngLat
+  private lastMoveEndCenter: ILngLat
   private fallbackZoom: number
 
   constructor(adapter: IMapAdapter) {
@@ -54,6 +55,7 @@ export default class Map extends Basic implements IMap {
     this.fallbackCenter = adapter.center
       ? new LngLat(adapter.center.getLng(), adapter.center.getLat())
       : new LngLat(116.397428, 39.90923)
+    this.lastMoveEndCenter = this.fallbackCenter
 
     this.containerEl = resolveContainerElement(adapter.container)
     const ns = getVendorNamespace('qqmap')
@@ -190,8 +192,12 @@ export default class Map extends Basic implements IMap {
         callback.call(context, { zoom: this.readSafeZoom() })
       })
     } else if (method === 'moveEnd') {
-      listener = addListener(this.self, 'center_changed', () => {
+      listener = addListener(this.self, 'idle', () => {
         const pt = this.readSafeCenter()
+        if (this.lastMoveEndCenter && this.lastMoveEndCenter.equals(pt)) {
+          return
+        }
+        this.lastMoveEndCenter = pt
         callback.call(context, { lngLat: pt, lng: pt.getLng(), lat: pt.getLat() })
       })
     } else if (method === 'click') {
@@ -245,11 +251,18 @@ export default class Map extends Basic implements IMap {
 
   public setZoom(level: number): void {
     this.fallbackZoom = level
+    const curCenter = this.self.getCenter?.()
+    const clonedCenter = curCenter ? unwrapVendorLngLat(LngLat.fromNative(curCenter), 'qqmap', LngLat) : undefined
     this.self.setZoom(level)
+    if (clonedCenter && typeof this.self.setCenter === 'function') {
+      this.self.setCenter(clonedCenter)
+    }
   }
 
   public setCenter(lngLat: ILngLat): void {
-    this.fallbackCenter = new LngLat(lngLat.getLng(), lngLat.getLat())
+    const next = new LngLat(lngLat.getLng(), lngLat.getLat())
+    this.fallbackCenter = next
+    this.lastMoveEndCenter = next
     this.self.setCenter(unwrapVendorLngLat(lngLat, 'qqmap', LngLat))
   }
 
