@@ -1,6 +1,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest'
 import AmapSearchService from '../src/map/amap/SearchService'
 import QqmapSearchService from '../src/map/qqmap/SearchService'
+import QqmapglSearchService from '../src/map/qqmapgl/SearchService'
 import GoogleSearchService from '../src/map/google/SearchService'
 import BmapglSearchService from '../src/map/bmapgl/SearchService'
 import AmapMap from '../src/map/amap/Map'
@@ -351,5 +352,139 @@ describe('geocoder two-tier strategy (handler + 4-vendor built-in JSAPI Geocoder
     })
     expect(perCall).toHaveBeenCalledTimes(1)
     expect(complete).not.toHaveBeenCalled()
+  })
+
+  it('qqmapgl built-in TMap.service: returns native 6-digit adcode for Geocoder & Suggestion, and reports clear WebServiceAPI message on status 110/121', async () => {
+    let geocoderStatus = 0
+    let suggestionStatus = 0
+    setVendorNamespace('qqmapgl', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+        getLat() { return this.lat }
+        getLng() { return this.lng }
+      },
+      service: {
+        Geocoder: class {
+          async getAddress() {
+            if (geocoderStatus !== 0) {
+              return { status: geocoderStatus, message: '此key未开启WebServiceAPI功能' }
+            }
+            return {
+              status: 0,
+              result: {
+                address: '上海市黄浦区人民大道200号',
+                formatted_addresses: { recommend: '黄浦区人民广场' },
+                ad_info: {
+                  nation: '中国',
+                  province: '上海市',
+                  city: '上海市',
+                  district: '黄浦区',
+                  adcode: '310101',
+                },
+              },
+            }
+          }
+        },
+        Suggestion: class {
+          async getSuggestions() {
+            if (suggestionStatus !== 0) {
+              return { status: suggestionStatus, message: '请求来源未被授权' }
+            }
+            return {
+              status: 0,
+              data: [
+                {
+                  title: '上海博物馆',
+                  address: '上海市黄浦区人民大道201号',
+                  province: '上海市',
+                  city: '上海市',
+                  adcode: 310101,
+                  location: { lat: 31.2288, lng: 121.4754 },
+                },
+              ],
+            }
+          }
+        },
+      },
+    })
+
+    const onError = vi.fn()
+    const service = new QqmapglSearchService({
+      geocoderDebounceMs: 0,
+      searchDebounceMs: 0,
+      error: onError,
+    })
+
+    const geo = await service.geocoder(121.4737, 31.2304)
+    expect(geo.adcode).toBe('310101')
+    expect(geo.name).toBe('黄浦区人民广场')
+    expect(geo.city).toBe('上海市')
+    expect(geo.countryCode).toBe('CN')
+
+    const onComplete = vi.fn()
+    service.search('上海博物馆', onComplete)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(onComplete).toHaveBeenCalledTimes(1)
+    const [res, status] = onComplete.mock.calls[0]
+    expect(status).toBe('success')
+    expect(res.list[0]).toMatchObject({
+      name: '上海博物馆',
+      adcode: '310101',
+      city: '上海市',
+      longitude: 121.4754,
+      latitude: 31.2288,
+    })
+
+    // Simulate missing WebServiceAPI checkbox in Tencent Console
+    geocoderStatus = 121
+    await expect(service.geocoder(121.47, 31.23)).rejects.toThrow(/WebServiceAPI/)
+
+    suggestionStatus = 110
+    const onFailComplete = vi.fn()
+    service.search('外滩', onFailComplete)
+    await vi.advanceTimersByTimeAsync(10)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(String(onError.mock.calls[0][0])).toContain('WebServiceAPI')
+    expect(onFailComplete).toHaveBeenCalledWith(expect.anything(), 'error')
+
+    // Coexistence regression: when globalThis.TMap.service.Geocoder is mounted but rejects with status=121,
+    // 2D qqmap geocoder must seamlessly fall back to qq.maps.Geocoder instead of failing!
+    const g = globalThis as any
+    g.TMap = {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+      },
+      service: {
+        Geocoder: class {
+          async getAddress() {
+            return { status: 121, message: '此key未开启WebServiceAPI功能' }
+          }
+        },
+      },
+    }
+    setVendorNamespace('qqmap', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+      },
+      Geocoder: class {
+        constructor(private opts: any) {}
+        getAddress() {
+          this.opts.complete({
+            detail: {
+              address: '上海市黄浦区人民大道200号',
+              addressComponents: { province: '上海市', city: '上海市', district: '黄浦区' },
+            },
+          })
+        }
+      },
+    })
+    try {
+      const qq2dService = new QqmapSearchService({ geocoderDebounceMs: 0 })
+      const fallbackRes = await qq2dService.geocoder(121.4737, 31.2304)
+      expect(fallbackRes.address).toBe('上海市黄浦区人民大道200号')
+      expect(fallbackRes.city).toBe('上海市')
+    } finally {
+      delete g.TMap
+    }
   })
 })

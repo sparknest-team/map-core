@@ -21,7 +21,7 @@
 
 ```ts
 const {
-  vendor,              // 'amap' | 'qqmap' | 'google' | 'bmapgl'
+  vendor,              // 'amap' | 'qqmap' | 'qqmapgl' | 'google' | 'bmapgl'
   coordinateType,      // 'wgs84' | 'gcj02' | 'bd09'
   Map,                 // new (adapter: IMapAdapter) => IMap
   LngLat,              // new (lng: number, lat: number) => ILngLat

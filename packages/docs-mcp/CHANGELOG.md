@@ -1,5 +1,13 @@
 # @sparknest/map-core-mcp
 
+## 1.1.0
+
+### Minor Changes
+
+- Sync docs, demos, and bundled MCP catalog with `@sparknest/map-core@1.1.0` (`qqmapgl` WebGL adapter, `WebServiceAPI` notes, and additive `plugins` union).
+- Updated dependencies []:
+  - @sparknest/map-core@1.1.0
+
 ## 1.0.1
 
 ### Patch Changes

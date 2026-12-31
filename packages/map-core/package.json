@@ -1,11 +1,13 @@
 {
   "name": "@sparknest/map-core",
-  "version": "1.0.1",
-  "description": "Vendor-neutral map SDK core: unified adapters for AMap, QQ Map, Google Maps and Baidu MapGL. Zero secrets, zero runtime dependencies — keys and endpoints are injected by consumers.",
+  "version": "1.1.0",
+  "description": "Vendor-neutral map SDK core: unified adapters for AMap, QQ Map (2D & WebGL TMap), Google Maps and Baidu MapGL. Zero secrets, zero runtime dependencies — keys and endpoints are injected by consumers.",
   "keywords": [
     "map",
     "amap",
     "qqmap",
+    "qqmapgl",
+    "tmap",
     "google-maps",
     "bmapgl",
     "geocoder",

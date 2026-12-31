@@ -1,5 +1,15 @@
 # @sparknest/map-core
 
+## 1.1.0
+
+### Minor Changes
+
+- Add `qqmapgl` (Tencent Map JavaScript API GL / `TMap`) vendor adapter alongside lightweight 2D `qqmap`:
+  - Map-scoped unified `TMap.MultiMarker` layer pooling (deduplicated `MarkerStyle`s and per-geometry event routing) plus `TMap.DOMOverlay` custom HTML markers, `MultiPolyline`, `MultiPolygon`, and `InfoWindow`.
+  - Built-in `TMap.service.Suggestion` & `TMap.service.Geocoder` with native real-time 6-digit `adcode` output and actionable `WebServiceAPI` domain whitelist diagnostics.
+- Upgrade `config.plugins` to additive union semantics across `amap` (`plugin=`, with runtime incremental `AMap.plugin` loading when already initialized), `qqmap` (`libraries=`), `qqmapgl` (`libraries=`), and `google` (`libraries=`) without overwriting built-in geocoder/search defaults.
+- Harden SDK loader readiness and retry recovery: wait for vendor global callbacks / script `load` completion before resolving sub-libraries, clean up failed or timed-out `<script>` tags on retry, and seamlessly fall back to 2D `qq.maps.Geocoder` when `TMap.service.Geocoder` lacks `WebServiceAPI` domain whitelist permissions.
+
 ## 1.0.1
 
 ### Patch Changes

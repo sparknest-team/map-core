@@ -17,6 +17,7 @@ import { transform, type CoordinateSystem } from './location'
 export const NATIVE_VENDOR_CRS: Record<VendorId, CoordinateSystem> = {
   amap: 'gcj02',
   qqmap: 'gcj02',
+  qqmapgl: 'gcj02',
   bmapgl: 'bd09',
   google: 'wgs84',
 }
@@ -24,6 +25,7 @@ export const NATIVE_VENDOR_CRS: Record<VendorId, CoordinateSystem> = {
 export const DEFAULT_VENDOR_CRS: Record<VendorId, CoordinateSystem> = {
   amap: 'gcj02',
   qqmap: 'gcj02',
+  qqmapgl: 'gcj02',
   bmapgl: 'gcj02',
   google: 'wgs84',
 }

@@ -9,13 +9,14 @@
     <header class="topbar">
       <div class="brand-box">
         <span class="brand-title">@sparknest/map-core</span>
-        <span class="brand-ver" id="sdk-ver">v2.0.0</span>
+        <span class="brand-ver" id="sdk-ver">v1.1.0</span>
         <span class="status-pill" id="sdk-status-pill">就绪</span>
       </div>
       <div class="toolbar-right">
         <div class="vendor-seg" id="global-vendor-seg">
           <button data-vendor="amap" class="active">高德 AMap</button>
-          <button data-vendor="qqmap">腾讯 QQMap</button>
+          <button data-vendor="qqmap">腾讯 2D</button>
+          <button data-vendor="qqmapgl">腾讯 GL</button>
           <button data-vendor="google">Google Maps</button>
           <button data-vendor="bmapgl">百度 BMapGL</button>
         </div>
@@ -40,8 +41,12 @@
           <input id="inp-sec-amap" placeholder="开发环境安全密钥" />
         </div>
         <div class="key-field">
-          <label id="lbl-qqmap">腾讯 QQMap Key</label>
-          <input id="inp-key-qqmap" placeholder="读取 .env.development.local 或在此覆盖" />
+          <label id="lbl-qqmap">腾讯 QQMap / GL Key</label>
+          <input id="inp-key-qqmap" placeholder="2D 与 GL 共用；GL 内置服务需勾 WebServiceAPI" />
+        </div>
+        <div class="key-field">
+          <label id="lbl-qqmapgl">腾讯 GL 独立覆盖 Key（可选）</label>
+          <input id="inp-key-qqmapgl" placeholder="留空自动复用上方腾讯 Key" />
         </div>
         <div class="key-field">
           <label id="lbl-google">Google Maps Key</label>

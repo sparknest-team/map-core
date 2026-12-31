@@ -10,12 +10,25 @@ export type VendorNamespace = Record<string, any>
 
 const namespaces = new Map<VendorId, VendorNamespace>()
 const signatures = new Map<VendorId, string>()
+const baseSignatures = new Map<VendorId, string>()
 
-export function setVendorNamespace(vendor: VendorId, ns: VendorNamespace, signature?: string): void {
+export function setVendorNamespace(
+  vendor: VendorId,
+  ns: VendorNamespace,
+  signature?: string,
+  baseSignature?: string,
+): void {
   namespaces.set(vendor, ns)
   if (signature !== undefined) {
     signatures.set(vendor, signature)
   }
+  if (baseSignature !== undefined) {
+    baseSignatures.set(vendor, baseSignature)
+  }
+}
+
+export function getVendorBaseSignature(vendor: VendorId): string | undefined {
+  return baseSignatures.get(vendor)
 }
 
 export function getVendorSignature(vendor: VendorId): string | undefined {
@@ -37,8 +50,10 @@ export function clearVendorNamespaces(vendor?: VendorId): void {
   if (vendor) {
     namespaces.delete(vendor)
     signatures.delete(vendor)
+    baseSignatures.delete(vendor)
     return
   }
   namespaces.clear()
   signatures.clear()
+  baseSignatures.clear()
 }

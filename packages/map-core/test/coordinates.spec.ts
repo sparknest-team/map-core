@@ -55,16 +55,18 @@ describe('coordinate tools & pluggable adcodeResolver', () => {
     expect(() => transform(pt[0], pt[1], 'epsg3857', 'gcj02')).toThrow(MapConfigError)
   })
 
-  it('enforces default CRS matrix: google -> wgs84 (raw), amap/qqmap/bmapgl -> gcj02, and supports bd09 on amap/qqmap', () => {
+  it('enforces default CRS matrix: google -> wgs84 (raw), amap/qqmap/qqmapgl/bmapgl -> gcj02, and supports bd09 on amap/qqmap/qqmapgl', () => {
     expect(DEFAULT_VENDOR_CRS).toEqual({
       amap: 'gcj02',
       qqmap: 'gcj02',
+      qqmapgl: 'gcj02',
       bmapgl: 'gcj02',
       google: 'wgs84',
     })
     expect(NATIVE_VENDOR_CRS).toEqual({
       amap: 'gcj02',
       qqmap: 'gcj02',
+      qqmapgl: 'gcj02',
       bmapgl: 'bd09',
       google: 'wgs84',
     })
@@ -74,12 +76,15 @@ describe('coordinate tools & pluggable adcodeResolver', () => {
 
     setVendorCoordinateType('amap', 'bd09')
     setVendorCoordinateType('qqmap', 'bd09')
+    setVendorCoordinateType('qqmapgl', 'bd09')
     const bdPt: [number, number] = [116.404, 39.915]
     const expectedGcj = bd09ToGcj02(bdPt)
     approx(toVendorNativeCoords('amap', bdPt[0], bdPt[1]), expectedGcj)
     approx(toVendorNativeCoords('qqmap', bdPt[0], bdPt[1]), expectedGcj)
+    approx(toVendorNativeCoords('qqmapgl', bdPt[0], bdPt[1]), expectedGcj)
     approx(fromVendorNativeCoords('amap', expectedGcj[0], expectedGcj[1]), bdPt)
     approx(fromVendorNativeCoords('qqmap', expectedGcj[0], expectedGcj[1]), bdPt)
+    approx(fromVendorNativeCoords('qqmapgl', expectedGcj[0], expectedGcj[1]), bdPt)
 
     expect(() => setVendorCoordinateType('amap', 'epsg4326' as any)).toThrow(MapConfigError)
   })

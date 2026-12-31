@@ -7,6 +7,7 @@ import { MapConfigError } from '../errors'
 import { loadVendorSdk } from '../loader/load-vendor-sdk'
 import amapVendor from '../map/amap'
 import qqmapVendor from '../map/qqmap'
+import qqmapglVendor from '../map/qqmapgl'
 import googleVendor from '../map/google'
 import bmapglVendor from '../map/bmapgl'
 import type { CoordinateSystem } from '../map/base/location'
@@ -63,6 +64,7 @@ export type MapContext<V extends VendorId = VendorId> = MapContextBase<V>
 const VENDOR_CLASSES: Record<VendorId, Record<string, any>> = {
   amap: amapVendor as Record<string, any>,
   qqmap: qqmapVendor as Record<string, any>,
+  qqmapgl: qqmapglVendor as Record<string, any>,
   google: googleVendor as Record<string, any>,
   bmapgl: bmapglVendor as Record<string, any>,
 }
@@ -73,7 +75,7 @@ export async function createMapContext<V extends VendorId = VendorId>(
   const vendor = config?.vendor as VendorId
   if (!vendor || !VENDOR_CLASSES[vendor]) {
     throw new MapConfigError(
-      `unknown vendor "${String(vendor)}"; expected one of: amap | qqmap | google | bmapgl`,
+      `unknown vendor "${String(vendor)}"; expected one of: amap | qqmap | qqmapgl | google | bmapgl`,
     )
   }
   if (!config.apiKey || typeof config.apiKey !== 'string') {

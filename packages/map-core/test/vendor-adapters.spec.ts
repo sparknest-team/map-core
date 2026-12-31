@@ -10,6 +10,13 @@ import QqmapLngLat from '../src/map/qqmap/LngLat'
 import QqmapMarker from '../src/map/qqmap/Marker'
 import QqmapPolyline from '../src/map/qqmap/Polyline'
 import QqmapInfoWindow from '../src/map/qqmap/InfoWindow'
+import QqmapglMap from '../src/map/qqmapgl/Map'
+import QqmapglLngLat from '../src/map/qqmapgl/LngLat'
+import QqmapglMarker from '../src/map/qqmapgl/Marker'
+import QqmapglPolyline from '../src/map/qqmapgl/Polyline'
+import QqmapglPolygon from '../src/map/qqmapgl/Polygon'
+import QqmapglInfoWindow from '../src/map/qqmapgl/InfoWindow'
+import QqmapglSize from '../src/map/qqmapgl/Size'
 import GoogleMap from '../src/map/google/Map'
 import GoogleLngLat from '../src/map/google/LngLat'
 import GoogleBounds from '../src/map/google/Bounds'
@@ -181,6 +188,239 @@ describe('vendor adapters regression suite', () => {
     expect((map as any).polylineCache).toHaveLength(1)
     poly.setMap(null)
     expect((map as any).polylineCache).toHaveLength(0)
+  })
+
+  it('qqmapgl: shares a single unified MultiMarker layer per Map across multiple Markers, routes clicks by geometry.id, supports DOMOverlay content markers, and implements MultiPolyline/MultiPolygon/InfoWindow', () => {
+    const multiMarkerInstances: any[] = []
+    const mapBus = new Map<string, Set<(...args: any[]) => void>>()
+
+    setVendorNamespace('qqmapgl', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+        getLat() { return this.lat }
+        getLng() { return this.lng }
+      },
+      Point: class {
+        constructor(public x: number, public y: number) {}
+      },
+      LatLngBounds: class {
+        constructor(public sw: any, public ne: any) {}
+        extend(pt: any) { this.ne = pt }
+        contains() { return true }
+        getSouthWest() { return this.sw }
+        getNorthEast() { return this.ne }
+      },
+      Map: class {
+        center: any
+        constructor(_el: any, opts: any) { this.center = opts.center }
+        on(ev: string, fn: (...args: any[]) => void) {
+          if (!mapBus.has(ev)) mapBus.set(ev, new Set())
+          mapBus.get(ev)!.add(fn)
+        }
+        off(ev: string, fn: (...args: any[]) => void) {
+          mapBus.get(ev)?.delete(fn)
+        }
+        getCenter() { return this.center }
+        setCenter(c: any) { this.center = c }
+        projectToContainer() { return { x: 100, y: 200 } }
+        unprojectFromContainer() { return { lat: 31.23, lng: 121.47 } }
+        destroy = vi.fn()
+      },
+      MarkerStyle: class {
+        constructor(public opts: any) {}
+      },
+      MultiMarker: class {
+        geometries: any[] = []
+        styles: Record<string, any> = {}
+        listeners = new Map<string, Set<(...args: any[]) => void>>()
+        constructor(public opts: any) {
+          this.geometries = [...(opts.geometries ?? [])]
+          this.styles = { ...opts.styles }
+          multiMarkerInstances.push(this)
+        }
+        setStyles(s: Record<string, any>) {
+          this.styles = { ...s }
+        }
+        updateGeometries(list: any[]) {
+          for (const g of list) {
+            const idx = this.geometries.findIndex((item) => item.id === g.id)
+            if (idx >= 0) this.geometries[idx] = g
+            else this.geometries.push(g)
+          }
+        }
+        remove(ids: string[]) {
+          this.geometries = this.geometries.filter((item) => !ids.includes(item.id))
+        }
+        on(ev: string, fn: (...args: any[]) => void) {
+          if (!this.listeners.has(ev)) this.listeners.set(ev, new Set())
+          this.listeners.get(ev)!.add(fn)
+        }
+        off(ev: string, fn: (...args: any[]) => void) {
+          this.listeners.get(ev)?.delete(fn)
+        }
+        emit(ev: string, payload: any) {
+          this.listeners.get(ev)?.forEach((fn) => fn(payload))
+        }
+        setMap = vi.fn()
+        destroy = vi.fn()
+      },
+      DOMOverlay: class {
+        dom: HTMLElement | undefined
+        map: any
+        constructor(opts: any) {
+          this.map = opts.map
+          ;(this as any).onInit?.(opts)
+          this.dom = (this as any).createDOM?.()
+          ;(this as any).updateDOM?.()
+        }
+        createDOM() { return document.createElement('div') }
+        updateDOM() {}
+        setMap(m: any) { this.map = m }
+        destroy() { (this as any).onDestroy?.() }
+      },
+      PolylineStyle: class { constructor(public opts: any) {} },
+      MultiPolyline: class {
+        geometries: any[]
+        styles: any
+        constructor(opts: any) {
+          this.geometries = opts.geometries ?? []
+          this.styles = opts.styles ?? {}
+        }
+        getGeometries() { return this.geometries }
+        setGeometries(g: any[]) { this.geometries = g }
+        setStyles(s: any) { this.styles = s }
+        setMap = vi.fn()
+      },
+      PolygonStyle: class { constructor(public opts: any) {} },
+      MultiPolygon: class {
+        geometries: any[]
+        visible = true
+        constructor(opts: any) { this.geometries = opts.geometries ?? [] }
+        getGeometries() { return this.geometries }
+        setGeometries(g: any[]) { this.geometries = g }
+        setVisible(v: boolean) { this.visible = v }
+        setMap = vi.fn()
+      },
+      InfoWindow: class {
+        opened = true
+        content: string
+        constructor(opts: any) { this.content = opts.content }
+        open() { this.opened = true }
+        close() { this.opened = false }
+        setContent(c: string) { this.content = c }
+        setPosition = vi.fn()
+        setOffset = vi.fn()
+        setMap = vi.fn()
+      },
+    })
+
+    const map = new QqmapglMap({
+      container: document.createElement('div'),
+      center: new QqmapglLngLat(121.47, 31.23),
+      zoom: 14,
+    })
+
+    const click1 = vi.fn()
+    const click2 = vi.fn()
+    const sharedIcon = { url: 'https://example.com/pin.png', size: new QqmapglSize(24, 32) }
+    const m1 = new QqmapglMarker({
+      map,
+      position: new QqmapglLngLat(121.47, 31.23),
+      icon: sharedIcon,
+      onClick: click1,
+    })
+    const m2 = new QqmapglMarker({
+      map,
+      position: new QqmapglLngLat(121.48, 31.24),
+      icon: sharedIcon,
+      onClick: click2,
+    })
+    expect(m2.getPosition().getLng()).toBeCloseTo(121.48, 4)
+
+    // Both markers share ONE MultiMarker instance and ONE deduplicated MarkerStyle!
+    expect(multiMarkerInstances).toHaveLength(1)
+    const sharedLayer = multiMarkerInstances[0]
+    expect(sharedLayer.geometries).toHaveLength(2)
+    expect(Object.keys(sharedLayer.styles)).toHaveLength(1)
+
+    // Clicking geometry[1] routes ONLY to m2's listener
+    sharedLayer.emit('click', {
+      geometry: sharedLayer.geometries[1],
+      latLng: { lat: 31.24, lng: 121.48 },
+      point: { x: 50, y: 60 },
+    })
+    expect(click1).not.toHaveBeenCalled()
+    expect(click2).toHaveBeenCalledTimes(1)
+    expect(click2.mock.calls[0][0].lng).toBeCloseTo(121.48, 4)
+
+    // Removing m1 keeps m2 on the shared layer
+    m1.setMap(null)
+    expect(sharedLayer.geometries).toHaveLength(1)
+
+    // HTML content marker uses DOMOverlay (createDOM / updateDOM) and preserves state after super()
+    const domMarker = new QqmapglMarker({
+      map,
+      position: new QqmapglLngLat(121.49, 31.25),
+      content: '<span class="custom-pin">仓</span>',
+    })
+    expect(multiMarkerInstances).toHaveLength(1)
+    expect(sharedLayer.geometries).toHaveLength(1)
+    expect((domMarker.getOrg() as any).dom.innerHTML).toContain('仓')
+    expect((domMarker.getOrg() as any).dom.style.transform).toBe('translate3d(100px, 200px, 0)')
+    // Triggering updateDOM() after constructor return still retains position (no ES2020 field overwrite)
+    ;(domMarker.getOrg() as any).dom.style.transform = ''
+    ;(domMarker.getOrg() as any).updateDOM()
+    expect((domMarker.getOrg() as any).dom.style.transform).toBe('translate3d(100px, 200px, 0)')
+
+    // MarkerStyle normalizes fractional width/height to positive integers and negative angles to [0, 360)
+    const rotatedMarker = new QqmapglMarker({
+      map,
+      position: new QqmapglLngLat(121.5, 31.26),
+      icon: { url: 'https://example.com/arrow.png', size: new QqmapglSize(24.6, 31.2) },
+      angle: -45,
+    })
+    expect(rotatedMarker.getPosition().getLng()).toBeCloseTo(121.5, 4)
+    const styleValues = Object.values(sharedLayer.styles).map((s: any) => s.opts)
+    expect(styleValues).toContainEqual(
+      expect.objectContaining({ width: 25, height: 31, rotate: 315 }),
+    )
+
+    const poly = new QqmapglPolyline({
+      map,
+      path: [new QqmapglLngLat(121.47, 31.23), new QqmapglLngLat(121.48, 31.24)],
+      strokeColor: '#1677ff',
+      strokeOpacity: 0.5,
+    })
+    expect(poly.getPath()).toHaveLength(2)
+
+    const fence = new QqmapglPolygon({
+      map,
+      path: [new QqmapglLngLat(121.47, 31.23), new QqmapglLngLat(121.48, 31.24)],
+      fillColor: '#1677ff',
+      fillOpacity: 0.2,
+    })
+    fence.setVisible(false)
+    expect((fence.getOrg() as any).visible).toBe(false)
+
+    const iw = new QqmapglInfoWindow({
+      map,
+      position: new QqmapglLngLat(121.47, 31.23),
+      content: '<b>Hello GL</b>',
+    })
+    expect((iw.getOrg() as any).opened).toBe(false)
+    iw.open()
+    expect((iw.getOrg() as any).opened).toBe(true)
+
+    map.clearMap()
+    expect(sharedLayer.geometries).toHaveLength(0)
+    expect((iw.getOrg() as any).opened).toBe(false)
+
+    const moveCb = vi.fn()
+    map.on('moveend', moveCb, null)
+    mapBus.get('moveend')?.forEach((fn) => fn())
+    expect(moveCb).toHaveBeenCalledTimes(1)
+    map.destroy()
+    expect(mapBus.get('moveend')?.size ?? 0).toBe(0)
   })
 
   it('google: defaults to raw wgs84 coordinates, removes listener handles, reads Bounds lat/lng functions, passes visible to Polygon, and rejects failed geocoder', async () => {

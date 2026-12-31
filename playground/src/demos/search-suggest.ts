@@ -25,9 +25,6 @@ export const searchSuggestDemo: DemoDefinition = {
       env.vendor === 'google'
         ? new LngLat(139.745433, 35.658581)
         : new LngLat(121.473701, 31.230416)
-    const map = new Map({ container: env.stageEl, center, zoom: 14 })
-    let marker: IMarker | undefined
-    let infoWin: IInfoWindow | undefined
 
     env.controlsEl.innerHTML = `
       <div class="ctrl-group">
@@ -38,6 +35,10 @@ export const searchSuggestDemo: DemoDefinition = {
         <ul class="demo-poi-list" id="demo-poi-list"></ul>
       </div>
     `
+
+    const map = new Map({ container: env.stageEl, center, zoom: 14 })
+    let marker: IMarker | undefined
+    let infoWin: IInfoWindow | undefined
 
     const kwInput = env.controlsEl.querySelector('#demo-kw-input') as HTMLInputElement
     const clearBtn = env.controlsEl.querySelector('#demo-kw-clear') as HTMLButtonElement
