@@ -6,9 +6,21 @@ const pkg = JSON.parse(
 ) as { version: string }
 
 export default defineConfig({
-  entry: ['src/index.ts'],
+  entry: {
+    index: 'src/index.ts',
+    'entries/geo': 'src/entries/geo.ts',
+    'entries/adcode': 'src/entries/adcode.ts',
+    'entries/controls': 'src/entries/controls.ts',
+    'entries/amap': 'src/entries/amap.ts',
+    'entries/qqmap': 'src/entries/qqmap.ts',
+    'entries/qqmapgl': 'src/entries/qqmapgl.ts',
+    'entries/google': 'src/entries/google.ts',
+    'entries/bmapgl': 'src/entries/bmapgl.ts',
+    'entries/providers': 'src/entries/providers.ts',
+  },
   format: ['esm', 'cjs'],
   dts: true,
+  splitting: true,
   sourcemap: true,
   clean: true,
   target: 'es2020',

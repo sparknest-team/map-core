@@ -1,29 +1,24 @@
-import { clearVendorNamespaces } from '../map/vendor-ns'
-import { resetVendorAdcodeResolvers } from '../map/base/adcode-resolver'
-import { resetVendorCoordinateTypes } from '../map/base/vendor-coord'
-import type { VendorId } from '../types'
-
 /**
- * SDK 加载状态机：按 VendorId 独立维护各厂商加载状态 + 订阅广播。
- * 同页面多厂商并存时互不覆盖。
+ * 厂商 SDK 加载状态机：按 VendorId 独立维护加载状态 + 订阅广播。
+ * v1.3 已彻底移除与 CRS / adcodeResolver 全局单例的耦合。
  */
+import type { MapError } from '../core/errors'
+import type { VendorId } from '../core/types'
+
 export type SdkStatus = 'not-loaded' | 'loading' | 'loaded' | 'failed'
 
 export interface SdkState {
-  status: SdkStatus
-  vendor?: VendorId
-  error?: Error
+  readonly status: SdkStatus
+  readonly vendor?: VendorId
+  readonly error?: MapError | Error
 }
 
 const vendorStates = new Map<VendorId, SdkState>()
+const vendorSignatures = new Map<VendorId, string>()
+const vendorBaseSignatures = new Map<VendorId, string>()
 let latestState: SdkState = { status: 'not-loaded' }
 const listeners = new Set<(state: SdkState) => void>()
 
-/**
- * 查询 SDK 加载状态：
- * - 传入 `vendor` 时返回该厂商的独立状态（多厂商并存推荐用法）；
- * - 不传时返回最近一次变更的状态。
- */
 export function getSdkState(vendor?: VendorId): SdkState {
   if (vendor) {
     return vendorStates.get(vendor) ?? { status: 'not-loaded', vendor }
@@ -31,16 +26,14 @@ export function getSdkState(vendor?: VendorId): SdkState {
   return latestState
 }
 
-/** 返回所有已记录厂商的状态快照。 */
-export function getAllSdkStates(): Partial<Record<VendorId, SdkState>> {
-  const snapshot: Partial<Record<VendorId, SdkState>> = {}
+export function getAllSdkStates(): Record<string, SdkState> {
+  const snapshot: Record<string, SdkState> = {}
   for (const [v, s] of vendorStates.entries()) {
     snapshot[v] = s
   }
   return snapshot
 }
 
-/** 订阅状态变化（可选按 `vendor` 过滤），返回取消订阅函数。 */
 export function onSdkStatusChange(
   cb: (state: SdkState) => void,
   vendor?: VendorId,
@@ -68,22 +61,35 @@ export function setSdkStatus(next: SdkState): void {
   listeners.forEach((listener) => listener(next))
 }
 
-/** 测试/热替换逃生口：重置单个或全部厂商状态与命名空间注册表。 */
+export function getLoadedSignature(vendor: VendorId): string | undefined {
+  return vendorSignatures.get(vendor)
+}
+
+export function getLoadedBaseSignature(vendor: VendorId): string | undefined {
+  return vendorBaseSignatures.get(vendor)
+}
+
+export function setLoadedSignature(vendor: VendorId, signature: string, baseSignature?: string): void {
+  vendorSignatures.set(vendor, signature)
+  if (baseSignature !== undefined) {
+    vendorBaseSignatures.set(vendor, baseSignature)
+  }
+}
+
+/** 重置单个或全部厂商的加载状态与签名记录（供测试/热替换场景使用）。 */
 export function resetSdkState(vendor?: VendorId): void {
   if (vendor) {
     vendorStates.delete(vendor)
+    vendorSignatures.delete(vendor)
+    vendorBaseSignatures.delete(vendor)
     if (latestState.vendor === vendor) {
       latestState = { status: 'not-loaded' }
     }
-    clearVendorNamespaces(vendor)
-    resetVendorCoordinateTypes(vendor)
-    resetVendorAdcodeResolvers(vendor)
     return
   }
   vendorStates.clear()
+  vendorSignatures.clear()
+  vendorBaseSignatures.clear()
   latestState = { status: 'not-loaded' }
   listeners.clear()
-  clearVendorNamespaces()
-  resetVendorCoordinateTypes()
-  resetVendorAdcodeResolvers()
 }

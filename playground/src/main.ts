@@ -4,15 +4,15 @@ import {
   VERSION,
   getAllSdkStates,
   onSdkStatusChange,
+  type BuiltinVendorId,
   type CoordinateSystem,
-  type VendorId,
 } from '@sparknest/map-core'
 import { DEMO_ENTRIES, DOC_ENTRIES, type DemoEntry, type DocEntry } from './registry'
 import { renderMarkdown } from './utils/markdown'
 
 const STORAGE_KEY = 'sparknest:map-core-site-v2'
 
-const ENV_KEYS: Record<VendorId, string> = {
+const ENV_KEYS: Record<BuiltinVendorId, string> = {
   amap: (import.meta.env.VITE_MAP_AMAP_KEY ?? '').trim(),
   qqmap: (import.meta.env.VITE_MAP_QQMAP_KEY ?? '').trim(),
   qqmapgl: (import.meta.env.VITE_MAP_QQMAPGL_KEY ?? import.meta.env.VITE_MAP_QQMAP_KEY ?? '').trim(),
@@ -22,10 +22,10 @@ const ENV_KEYS: Record<VendorId, string> = {
 const ENV_AMAP_SEC = (import.meta.env.VITE_MAP_AMAP_SECURITY_JS_CODE ?? '').trim()
 
 interface SitePrefs {
-  vendor?: VendorId
+  vendor?: BuiltinVendorId
   coordinateType?: CoordinateSystem | ''
   googleLang?: string
-  keys?: Partial<Record<VendorId, string>>
+  keys?: Partial<Record<BuiltinVendorId, string>>
   amapSec?: string
 }
 
@@ -42,7 +42,7 @@ function savePrefs(prefs: SitePrefs): void {
 }
 
 const prefs = loadPrefs()
-let activeVendor: VendorId = prefs.vendor ?? 'amap'
+let activeVendor: BuiltinVendorId = prefs.vendor ?? 'amap'
 let activeCrs: CoordinateSystem | undefined = (prefs.coordinateType as CoordinateSystem) || undefined
 let activeCleanup: (() => void) | undefined
 let mountToken = 0
@@ -54,7 +54,7 @@ const keyDrawer = document.getElementById('key-drawer')!
 const sidebarEl = document.getElementById('sidebar-nav')!
 const outletEl = document.getElementById('main-outlet')!
 
-function getEffectiveVendorKey(v: VendorId): { key: string; fromEnv: boolean; securityJsCode?: string } {
+function getEffectiveVendorKey(v: BuiltinVendorId): { key: string; fromEnv: boolean; securityJsCode?: string } {
   const localKey =
     (prefs.keys?.[v] ?? '').trim() ||
     (v === 'qqmapgl' ? (prefs.keys?.qqmap ?? '').trim() : '')
@@ -89,7 +89,7 @@ function updateStatusBadge(): void {
 onSdkStatusChange(() => updateStatusBadge())
 
 function syncKeyDrawerUI(): void {
-  const vendors: VendorId[] = ['amap', 'qqmap', 'qqmapgl', 'google', 'bmapgl']
+  const vendors: BuiltinVendorId[] = ['amap', 'qqmap', 'qqmapgl', 'google', 'bmapgl']
   for (const v of vendors) {
     const inp = document.getElementById(`inp-key-${v}`) as HTMLInputElement | null
     const lbl = document.getElementById(`lbl-${v}`)
@@ -318,7 +318,7 @@ async function renderCurrentRoute(): Promise<void> {
 // Topbar bindings
 document.querySelectorAll<HTMLButtonElement>('#global-vendor-seg button').forEach((btn) => {
   btn.addEventListener('click', () => {
-    activeVendor = btn.dataset.vendor as VendorId
+    activeVendor = btn.dataset.vendor as BuiltinVendorId
     prefs.vendor = activeVendor
     savePrefs(prefs)
     syncKeyDrawerUI()
@@ -343,8 +343,8 @@ document.getElementById('toggle-keys-btn')!.addEventListener('click', () => {
 })
 
 document.getElementById('save-keys-btn')!.addEventListener('click', () => {
-  const vendors: VendorId[] = ['amap', 'qqmap', 'qqmapgl', 'google', 'bmapgl']
-  const nextKeys: Partial<Record<VendorId, string>> = {}
+  const vendors: BuiltinVendorId[] = ['amap', 'qqmap', 'qqmapgl', 'google', 'bmapgl']
+  const nextKeys: Partial<Record<BuiltinVendorId, string>> = {}
   for (const v of vendors) {
     const el = document.getElementById(`inp-key-${v}`) as HTMLInputElement | null
     const val = el?.value.trim() ?? ''

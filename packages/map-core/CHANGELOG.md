@@ -1,5 +1,25 @@
 # @sparknest/map-core
 
+## 1.3.0
+
+### Major Architecture Refactor (Breaking Changes within 1.x — see MCP docs)
+
+- **Subpath exports & full tree-shaking**: Split monolithic bundle into vendor-neutral core (`@sparknest/map-core`) plus dedicated subpath entries: `/geo`, `/adcode`, `/controls`, `/amap`, `/qqmap`, `/qqmapgl`, `/google`, `/bmapgl`, and dynamic `/providers`.
+- **True multi-instance isolation**: Removed process-global `activeVendorCrs` and `activeVendorResolvers` singletons. Every `MapInstance` / `MapServices` holds its own `CoordCodec`, `geocoder` handler, and `adcodeResolver`. `map.reverseGeocode` and headless `createMapServices().reverseGeocode` now share one unified pipeline.
+- **Plain value objects**: Removed all 25 vendor-bound wrapper classes (`LngLat`, `Pixel`, `Size`, `Offset`, `Bounds`). All inputs accept `{ lng, lat }` / `[lng, lat]`, `{ x, y }` / `[x, y]`, `{ width, height }` / `[width, height]`. Geometry helpers live in `@sparknest/map-core/geo` (also re-exported from root).
+- **Modern `MapInstance` API**:
+  - Replaced `createMapContext()` + `new ctx.Map()` with `await createMap({ container, provider, ... })` and headless `await createMapServices({ provider, ... })`.
+  - Replaced `getOrg()` with `getNativeInstance<T>()`.
+  - Added atomic `setCamera()` / `getCamera()`, `fitBounds(bounds, { padding })`, unified `resize()`, built-in `autoResize` (`ResizeObserver`), `project()` / `unproject()`.
+  - Built-in typed event system (`on()` returns `Unsubscribe` and supports `AbortSignal`; `once()` supports `timeoutMs` & `signal`) with accurate `source: 'user' | 'programmatic'` on `moveStart` / `moveEnd` / `zoomEnd`. Removed external `MapEventBridge`.
+  - Managed overlays (`addMarker`, `addMarkerLayer`, `addPolyline`, `addPolygon`, `addCircle`, `addInfoWindow`) with unified `update(patch)`, `element: HTMLElement` support, and deterministic `clearOverlays()` / `clearInfoWindows()` / `destroy()`.
+  - Added unified pure-JS spherical trajectory animator `animateMarker(marker, path, options)` working identically across all 5 vendors (including Google & DOM markers).
+- **Promise-based Search & Immutable POI**: Replaced callback/stateful `SearchService` with stateless `search(keyword, { signal })` → `Promise<SearchResponse>` and `resolvePoiDetail(poi, { signal })` → immutable `PoiItem`. Elevated `district` to a first-class field on `GeocodeResult`.
+- **AMap `serviceHost` proxy support**: Added `amap({ apiKey, serviceHost })` for official Nginx reverse-proxy deployment (alongside dev `securityJsCode`). Fixed `icon.anchor` bug where `y` was previously hardcoded to `0`.
+- **Modern Google Maps migration**: Migrated to `loading=async` + `importLibrary()`, **`AdvancedMarkerElement`** (default `mapId: 'DEMO_MAP_ID'`), and **Places API (New)** (`AutocompleteSuggestion.fetchAutocompleteSuggestions` + `Place.fetchFields` with `AutocompleteSessionToken`).
+- **Decoupled Controls Plugin & Extensible Locator**: Extracted Glass Pill controls to `@sparknest/map-core/controls` (`controls()` plugin with dynamic `plugin.update()`) using neutral `--sparknest-map-control-*` CSS variables (auto-injected on demand, zero Cedar/Maple coupling). Added pluggable `locator` option for WeChat JS-SDK / MiniProgram / hybrid App geolocation bridges.
+- **Unified Structured `MapError`**: Single `MapError` class with machine-readable `code: MapErrorCode` and realm-safe `isMapError(err, code?)` guard.
+
 ## 1.2.2
 
 ### Patch Changes

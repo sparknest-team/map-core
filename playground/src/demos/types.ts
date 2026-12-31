@@ -1,9 +1,11 @@
-import type { CoordinateSystem, VendorId } from '@sparknest/map-core'
+import type { BuiltinVendorId, CoordinateSystem } from '@sparknest/map-core'
 
 export interface DemoRuntimeEnv {
-  vendor: VendorId
+  vendor: BuiltinVendorId
   key: string
   securityJsCode?: string
+  serviceHost?: string
+  mapId?: string
   language?: string
   /** 用户在顶栏显式指定的坐标系；未指定时为 undefined（走各厂商默认：google=wgs84，其余=gcj02） */
   coordinateType?: CoordinateSystem
@@ -14,7 +16,12 @@ export interface DemoRuntimeEnv {
   /** 输出结构化 JSON 日志到右侧调试面板 */
   log: (title: string, payload: unknown) => void
   /** 读取任意厂商的有效 Key（供双厂商并存等场景使用） */
-  getVendorKey: (vendor: VendorId) => { key: string; securityJsCode?: string }
+  getVendorKey: (vendor: BuiltinVendorId) => {
+    key: string
+    securityJsCode?: string
+    serviceHost?: string
+    mapId?: string
+  }
 }
 
 export interface DemoDefinition {
@@ -25,7 +32,7 @@ export interface DemoDefinition {
   mount: (env: DemoRuntimeEnv) => Promise<() => void>
 }
 
-export function renderMissingKeyNotice(stageEl: HTMLElement, vendor: VendorId): void {
+export function renderMissingKeyNotice(stageEl: HTMLElement, vendor: BuiltinVendorId): void {
   stageEl.innerHTML = `
     <div class="empty-stage">
       <div class="empty-card">

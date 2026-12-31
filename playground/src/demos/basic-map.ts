@@ -1,35 +1,35 @@
-import { createEventBridge, createMapContext, type MapClickEvent } from '@sparknest/map-core'
+import { createMap, offsetLngLat } from '@sparknest/map-core'
+import { controls } from '@sparknest/map-core/controls'
+import { loadBuiltinProvider } from '@sparknest/map-core/providers'
 import { renderMissingKeyNotice, type DemoDefinition } from './types'
 
 export const basicMapDemo: DemoDefinition = {
   id: 'basic-map',
-  title: '基础地图与标准事件',
-  subtitle: '解构 createMapContext、视角缩放平移、MapClickEvent 与标准像素坐标互转',
-  tags: ['createMapContext', 'MapClickEvent', 'fromLngLatToPixel'],
+  title: '基础地图与原生事件',
+  subtitle: 'createMap + 纯值对象坐标 + source 交互来源判定 + Controls 插件',
+  tags: ['createMap', 'controls', 'InteractionSource', 'project'],
   async mount(env) {
     if (!env.key) {
       renderMissingKeyNotice(env.stageEl, env.vendor)
       return () => {}
     }
 
-    const ctx = await createMapContext({
-      vendor: env.vendor,
+    const provider = await loadBuiltinProvider(env.vendor, {
       apiKey: env.key,
       securityJsCode: env.vendor === 'amap' ? env.securityJsCode : undefined,
+      serviceHost: env.vendor === 'amap' ? env.serviceHost : undefined,
+      mapId: env.vendor === 'google' ? env.mapId : undefined,
       language: env.vendor === 'google' ? env.language : undefined,
-      coordinateType: env.coordinateType,
     })
 
-    const { Map, LngLat, Marker } = ctx
-    const defaultCoord =
+    const initCenter: [number, number] =
       env.vendor === 'google' ? [139.745433, 35.658581] : [116.397428, 39.90923]
-    const initCenter = new LngLat(defaultCoord[0], defaultCoord[1])
 
-    // 先渲染顶部控制栏使舞台容器高度定型，再实例化 WebGL / 2D 地图，避免初始化视口尺寸偏差
     env.controlsEl.innerHTML = `
       <div class="ctrl-group">
         <div class="ctrl-desc">
-          当前上下文：<code>vendor="${ctx.vendor}"</code> · 对外坐标系：<code>${ctx.coordinateType}</code>。点击地图任意位置可验证统一 <code>MapClickEvent</code> 与 <code>fromLngLatToPixel</code>。
+          当前驱动：<code>vendor="${provider.vendor}"</code> · 对外坐标系：<code>${env.coordinateType ?? provider.defaultCrs}</code>。
+          点击地图或拖动视口可验证 <code>source: 'user' | 'programmatic'</code> 与 <code>project / unproject</code>。
         </div>
         <div class="btn-row">
           <button data-act="zoom-in">放大 ZoomIn</button>
@@ -40,75 +40,77 @@ export const basicMapDemo: DemoDefinition = {
       </div>
     `
 
-    const map = new Map({
+    const map = await createMap({
       container: env.stageEl,
+      provider,
       center: initCenter,
       zoom: 14,
-      zoomEnable: true,
-      dragEnable: true,
+      coordinateType: env.coordinateType,
+      plugins: [controls({ locate: true, zoom: true, scale: true, fullscreen: true })],
     })
-    const marker = new Marker({ map, position: initCenter })
 
-    const bridge = createEventBridge(map)
-    bridge.subscribe<MapClickEvent>('click', (e) => {
-      marker.setPosition(e.lngLat)
+    const marker = map.addMarker({ position: initCenter })
+
+    map.on('click', (e) => {
+      marker.update({ position: e.location })
       let pixelInfo: unknown = null
       try {
-        const px = map.fromLngLatToPixel(e.lngLat)
-        const roundtrip = map.fromPixelToLngLat(px)
+        const px = map.project(e.location)
+        const roundtrip = map.unproject(px)
         pixelInfo = {
-          pixel: { x: Math.round(px.getX()), y: Math.round(px.getY()) },
-          roundtripLngLat: [
-            Number(roundtrip.getLng().toFixed(6)),
-            Number(roundtrip.getLat().toFixed(6)),
-          ],
+          pixel: { x: Math.round(px.x), y: Math.round(px.y) },
+          roundtrip: [Number(roundtrip.lng.toFixed(6)), Number(roundtrip.lat.toFixed(6))],
         }
       } catch (err: any) {
         pixelInfo = err?.message
       }
-      env.log('地图点击事件 (MapClickEvent)', {
-        vendor: ctx.vendor,
-        coordinateType: ctx.coordinateType,
+      env.log('地图点击事件 (click)', {
+        vendor: map.vendor,
+        coordinateType: map.coordinateType,
         lng: Number(e.lng.toFixed(6)),
         lat: Number(e.lat.toFixed(6)),
         pixelConversion: pixelInfo,
       })
     })
 
-    bridge.subscribe('zoomEnd', (e) => {
-      env.log('缩放变更 (zoomEnd)', { zoom: e?.zoom ?? map.getZoom() })
+    map.on('moveEnd', (e) => {
+      env.log('视口移动结束 (moveEnd)', {
+        source: e.source,
+        center: [Number(e.center.lng.toFixed(6)), Number(e.center.lat.toFixed(6))],
+        zoom: e.zoom,
+      })
+    })
+
+    map.on('zoomEnd', (e) => {
+      env.log('缩放变更 (zoomEnd)', { zoom: e.zoom, source: e.source })
     })
 
     env.controlsEl.querySelectorAll('button[data-act]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = (btn as HTMLElement).dataset.act
-        if (act === 'zoom-in') map.setZoom(map.getZoom() + 1)
-        if (act === 'zoom-out') map.setZoom(Math.max(3, map.getZoom() - 1))
+        const cam = map.getCamera()
+        if (act === 'zoom-in') map.setCamera({ center: cam.center, zoom: cam.zoom + 1 })
+        if (act === 'zoom-out') map.setCamera({ center: cam.center, zoom: Math.max(3, cam.zoom - 1) })
         if (act === 'pan-offset') {
-          const next = map.getCenter().offset(350, 350)
-          map.setCenter(next)
-          marker.setPosition(next)
-          env.log('视野向东北偏移', {
-            center: [Number(next.getLng().toFixed(6)), Number(next.getLat().toFixed(6))],
-          })
+          const next = offsetLngLat(cam.center, 350, 350)
+          map.setCamera({ center: next })
+          marker.update({ position: next })
         }
         if (act === 'reset') {
-          map.setZoom(14)
-          map.setCenter(initCenter)
-          marker.setPosition(initCenter)
+          map.setCamera({ center: initCenter, zoom: 14 })
+          marker.update({ position: initCenter })
         }
       })
     })
 
     env.log('基础地图挂载就绪', {
-      vendor: ctx.vendor,
-      coordinateType: ctx.coordinateType,
-      center: [initCenter.getLng(), initCenter.getLat()],
-      zoom: map.getZoom(),
+      vendor: map.vendor,
+      coordinateType: map.coordinateType,
+      capabilities: map.capabilities,
+      camera: map.getCamera(),
     })
 
     return () => {
-      bridge.destroy()
       map.destroy()
     }
   },
