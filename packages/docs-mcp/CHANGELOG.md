@@ -1,5 +1,11 @@
 # @sparknest/map-core-mcp
 
+## 1.3.0
+
+### Minor Changes
+
+- Sync all documentation guides, 6 runnable TypeScript scenario demos, and coordinate conversion helper (`transformTuple`) to `@sparknest/map-core` v1.3.0.
+
 ## 1.2.2
 
 ### Patch Changes

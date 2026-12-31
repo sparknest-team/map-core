@@ -120,7 +120,7 @@ export function createMapCoreMcpServer() {
     'convert_coordinates',
     {
       description:
-        'Convert geographic coordinates between wgs84, gcj02, and bd09 using @sparknest/map-core tools.transform.',
+        'Convert geographic coordinates between wgs84, gcj02, and bd09 using @sparknest/map-core transformTuple.',
       inputSchema: {
         lng: z.number().describe('Longitude'),
         lat: z.number().describe('Latitude'),

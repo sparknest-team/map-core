@@ -42,43 +42,7 @@ function loadRawAssets() {
 }
 
 function createTreeLookup(tree) {
-  if (typeof mapCore.createAdcodeResolver === 'function') {
-    return mapCore.createAdcodeResolver(tree)
-  }
-  const stripP = (s) =>
-    s.trim().replace(/(?:维吾尔自治区|回族自治区|壮族自治区|自治区|特别行政区|省|市)$/u, '')
-  const stripC = (s) => s.trim().replace(/(?:自治州|地区|特别行政区|盟|市|林区|县)$/u, '')
-  const stripD = (s) =>
-    s.trim().length <= 2
-      ? s.trim()
-      : s.trim().replace(/(?:自治县|自治旗|特区|林区|新区|矿区|市|区|县|旗)$/u, '')
-
-  return ({ province = '', city = '', district = '', address = '' }) => {
-    const pNorm = province ? stripP(province) : ''
-    const cNorm = city ? stripC(city) : ''
-    let prov = pNorm
-      ? tree.find((p) => p.label === province || stripP(p.label) === pNorm)
-      : undefined
-    if (!prov && cNorm) prov = tree.find((p) => stripP(p.label) === cNorm)
-    if (!prov && address) prov = tree.find((p) => address.startsWith(p.label) || address.startsWith(stripP(p.label)))
-    const candidates = prov ? [prov] : tree
-    for (const target of [district, city].filter(Boolean)) {
-      const tNorm = stripD(target)
-      for (const p of candidates) {
-        for (const l2 of p.children ?? []) {
-          if (l2.children?.length) {
-            const hit =
-              l2.children.find((l3) => l3.label === target) ??
-              l2.children.find((l3) => stripD(l3.label) === tNorm)
-            if (hit) return hit.value
-          } else if (l2.label === target || stripD(l2.label) === tNorm) {
-            return l2.value
-          }
-        }
-      }
-    }
-    return prov?.value ?? ''
-  }
+  return mapCore.createAdcodeResolver(tree)
 }
 
 function extractHeadings(markdown) {
@@ -139,7 +103,7 @@ export function createMapCoreCatalog() {
 
   return {
     packageName: '@sparknest/map-core',
-    version: mapCore.VERSION ?? '1.2.2',
+    version: mapCore.VERSION ?? '1.3.0',
     listDocs() {
       return orderedDocs.map(({ slug, title, headings }) => ({ slug, title, headings }))
     },
@@ -235,7 +199,7 @@ export function createMapCoreCatalog() {
       )
     },
     convertCoordinates(lng, lat, from, to) {
-      return mapCore.tools.transform(lng, lat, from, to)
+      return mapCore.transformTuple(lng, lat, from, to)
     },
   }
 }

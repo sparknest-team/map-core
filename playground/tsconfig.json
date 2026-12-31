@@ -15,6 +15,7 @@
     "noEmit": true,
     "paths": {
       "@sparknest/map-core": ["../packages/map-core/src/index.ts"],
+      "@sparknest/map-core/*": ["../packages/map-core/src/entries/*"],
       "@sparknest/area-data": ["../packages/area-data/src/index.ts"]
     }
   },

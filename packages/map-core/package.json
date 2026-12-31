@@ -1,7 +1,7 @@
 {
   "name": "@sparknest/map-core",
-  "version": "1.2.2",
-  "description": "Vendor-neutral map SDK core: unified adapters for AMap, QQ Map (2D & WebGL TMap), Google Maps and Baidu MapGL. Zero secrets, zero runtime dependencies — keys and endpoints are injected by consumers.",
+  "version": "1.3.0",
+  "description": "Tree-shakable, instance-isolated multi-vendor map SDK core: unified plain-data API and thin drivers for AMap, QQ Map (2D & WebGL TMap), Google Maps (AdvancedMarkerElement & Places API New), and Baidu MapGL. Zero secrets, zero runtime dependencies.",
   "keywords": [
     "map",
     "amap",
@@ -11,6 +11,7 @@
     "google-maps",
     "bmapgl",
     "geocoder",
+    "tree-shaking",
     "adapter"
   ],
   "license": "MIT",
@@ -33,6 +34,96 @@
       "require": {
         "types": "./dist/index.d.cts",
         "default": "./dist/index.cjs"
+      }
+    },
+    "./geo": {
+      "import": {
+        "types": "./dist/entries/geo.d.ts",
+        "default": "./dist/entries/geo.js"
+      },
+      "require": {
+        "types": "./dist/entries/geo.d.cts",
+        "default": "./dist/entries/geo.cjs"
+      }
+    },
+    "./adcode": {
+      "import": {
+        "types": "./dist/entries/adcode.d.ts",
+        "default": "./dist/entries/adcode.js"
+      },
+      "require": {
+        "types": "./dist/entries/adcode.d.cts",
+        "default": "./dist/entries/adcode.cjs"
+      }
+    },
+    "./controls": {
+      "import": {
+        "types": "./dist/entries/controls.d.ts",
+        "default": "./dist/entries/controls.js"
+      },
+      "require": {
+        "types": "./dist/entries/controls.d.cts",
+        "default": "./dist/entries/controls.cjs"
+      }
+    },
+    "./amap": {
+      "import": {
+        "types": "./dist/entries/amap.d.ts",
+        "default": "./dist/entries/amap.js"
+      },
+      "require": {
+        "types": "./dist/entries/amap.d.cts",
+        "default": "./dist/entries/amap.cjs"
+      }
+    },
+    "./qqmap": {
+      "import": {
+        "types": "./dist/entries/qqmap.d.ts",
+        "default": "./dist/entries/qqmap.js"
+      },
+      "require": {
+        "types": "./dist/entries/qqmap.d.cts",
+        "default": "./dist/entries/qqmap.cjs"
+      }
+    },
+    "./qqmapgl": {
+      "import": {
+        "types": "./dist/entries/qqmapgl.d.ts",
+        "default": "./dist/entries/qqmapgl.js"
+      },
+      "require": {
+        "types": "./dist/entries/qqmapgl.d.cts",
+        "default": "./dist/entries/qqmapgl.cjs"
+      }
+    },
+    "./google": {
+      "import": {
+        "types": "./dist/entries/google.d.ts",
+        "default": "./dist/entries/google.js"
+      },
+      "require": {
+        "types": "./dist/entries/google.d.cts",
+        "default": "./dist/entries/google.cjs"
+      }
+    },
+    "./bmapgl": {
+      "import": {
+        "types": "./dist/entries/bmapgl.d.ts",
+        "default": "./dist/entries/bmapgl.js"
+      },
+      "require": {
+        "types": "./dist/entries/bmapgl.d.cts",
+        "default": "./dist/entries/bmapgl.cjs"
+      }
+    },
+    "./providers": {
+      "import": {
+        "types": "./dist/entries/providers.d.ts",
+        "default": "./dist/entries/providers.js"
+      },
+      "require": {
+        "types": "./dist/entries/providers.d.cts",
+        "default": "./dist/entries/providers.cjs"
       }
     },
     "./package.json": "./package.json"
