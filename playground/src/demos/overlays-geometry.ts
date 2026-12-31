@@ -25,6 +25,18 @@ export const overlaysGeometryDemo: DemoDefinition = {
       env.vendor === 'google'
         ? new LngLat(139.745433, 35.658581)
         : new LngLat(121.473701, 31.230416)
+
+    env.controlsEl.innerHTML = `
+      <div class="ctrl-group">
+        <div class="btn-row">
+          <button id="demo-draw-btn" class="primary">在当前中心重绘全套覆盖物</button>
+          <button id="demo-toggle-poly">切换 Polygon 显隐</button>
+          <button id="demo-fit-bounds">setBounds 视野自适应</button>
+          <button id="demo-clear-map">清空覆盖物 (clearMap)</button>
+        </div>
+      </div>
+    `
+
     const map = new Map({ container: env.stageEl, center: origin, zoom: 15 })
 
     let polygonVisible = true
@@ -91,17 +103,6 @@ export const overlaysGeometryDemo: DemoDefinition = {
         polylineColor: activePolyline.getStrokeColor(),
       })
     }
-
-    env.controlsEl.innerHTML = `
-      <div class="ctrl-group">
-        <div class="btn-row">
-          <button id="demo-draw-btn" class="primary">在当前中心重绘全套覆盖物</button>
-          <button id="demo-toggle-poly">切换 Polygon 显隐</button>
-          <button id="demo-fit-bounds">setBounds 视野自适应</button>
-          <button id="demo-clear-map">清空覆盖物 (clearMap)</button>
-        </div>
-      </div>
-    `
 
     env.controlsEl.querySelector('#demo-draw-btn')!.addEventListener('click', drawSuite)
     env.controlsEl.querySelector('#demo-toggle-poly')!.addEventListener('click', () => {

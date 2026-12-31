@@ -11,18 +11,18 @@
 3. **方案三（轻量静态兜底）：显式引入独立包 `@sparknest/area-data`**
    原型或中小型项目无需后端配合时，安装 `@sparknest/area-data` 并注入 `createAdcodeResolver(getChinaAreaOptions())` 即可获得全国 34 省 / 369 地市 / 3476 区县离线兜底（注意：静态快照不保证与民政部动态区划变更实时同步）。
 
-## 四大厂商内置 JSAPI Geocoder 默认能力范围全表
+## 五大引擎内置 JSAPI Geocoder 默认能力范围全表
 
-| 维度 | 高德 `AMap.Geocoder` | 腾讯 `qq.maps.Geocoder` (V2) | 百度 `BMapGL.Geocoder` | Google `google.maps.Geocoder` |
-| --- | --- | --- | --- | --- |
-| **地理覆盖范围** | 中国境内（含港澳台） | 中国境内（含港澳台） | 中国境内（含港澳台） | **全球 200+ 国家/地区** |
-| **`address` 完整地址** | 原生支持（已消除直辖市重复前缀） | 原生支持 | 原生支持 | 原生支持（随 `language` 本地化） |
-| **`name` 语义地标名** | `aois[0]` → `pois[0]` → 门牌 → 地址 | `nearPois[0]` → `recommend` → 门牌 | `surroundingPois[0]` → `poi_desc` → 门牌 | `point_of_interest` → `route` → 首段 |
-| **`province / city`** | 直辖市自动回填 `province`；济源/仙桃等省直辖县回填 `district` | 同左统一归一化 | 同左统一归一化 | `administrative_area_level_1` / `locality` |
-| **6 位 `adcode`（默认无注入）** | **原生实时返回** | V2 原生无（返回 `''`；若页面挂载了 `TMap.service` 则读原生） | 客户端 JSAPI 原生无（返回 `''`） | 国际体系无（返回 `''`） |
-| **6 位 `adcode`（注入 `adcodeResolver` 后）** | 原生优先，缺失时走 `adcodeResolver` | **自动按省/市/区县匹配补齐** | **自动按省/市/区县匹配补齐** | 中文境内地址自动补齐，海外保持 `''` |
-| **`country / countryCode`** | `'中国'` / `'CN'` | `'中国'` / `'CN'` | `'中国'` / `'CN'` | 全球国家名 + **ISO-3166-1 alpha-2**（如 `'JP'`、`'US'`） |
-| **无数据 / 公海表现** | 显式 `reject(MapError)` | 显式 `reject(MapError)` | 显式 `reject(MapError)` | `ZERO_RESULTS` 显式 `reject(MapError)` |
+| 维度 | 高德 `AMap.Geocoder` | 腾讯 GL `TMap.service.Geocoder` (`qqmapgl`) | 腾讯 2D `qq.maps.Geocoder` (`qqmap`) | 百度 `BMapGL.Geocoder` | Google `google.maps.Geocoder` |
+| --- | --- | --- | --- | --- | --- |
+| **地理覆盖范围** | 中国境内（含港澳台） | 中国境内（含港澳台） | 中国境内（含港澳台） | 中国境内（含港澳台） | **全球 200+ 国家/地区** |
+| **`address` 完整地址** | 原生支持（已消除直辖市重复前缀） | 原生支持 | 原生支持 | 原生支持 | 原生支持（随 `language` 本地化） |
+| **`name` 语义地标名** | `aois[0]` → `pois[0]` → 门牌 → 地址 | `recommend` → `pois[0]` → 门牌 → 地址 | `nearPois[0]` → `recommend` → 门牌 | `surroundingPois[0]` → `poi_desc` → 门牌 | `point_of_interest` → `route` → 首段 |
+| **`province / city`** | 直辖市自动回填 `province`；济源/仙桃等省直辖县回填 `district` | 同左统一归一化 | 同左统一归一化 | 同左统一归一化 | `administrative_area_level_1` / `locality` |
+| **6 位 `adcode`（默认无注入）** | **原生实时返回** | **原生实时返回（需勾选 Key 的 WebServiceAPI 域名白名单）** | V2 原生无（返回 `''`） | 客户端 JSAPI 原生无（返回 `''`） | 国际体系无（返回 `''`） |
+| **6 位 `adcode`（注入 `adcodeResolver` 后）** | 原生优先，缺失时走 `adcodeResolver` | 原生优先，缺失时走 `adcodeResolver` | **自动按省/市/区县匹配补齐** | **自动按省/市/区县匹配补齐** | 中文境内地址自动补齐，海外保持 `''` |
+| **`country / countryCode`** | `'中国'` / `'CN'` | `'中国'` / `'CN'` | `'中国'` / `'CN'` | `'中国'` / `'CN'` | 全球国家名 + **ISO-3166-1 alpha-2**（如 `'JP'`、`'US'`） |
+| **无数据 / 公海表现** | 显式 `reject(MapError)` | 显式 `reject(MapError)` | 显式 `reject(MapError)` | 显式 `reject(MapError)` | `ZERO_RESULTS` 显式 `reject(MapError)` |
 
 ## 示例 1：生产首选 —— 对接服务端 GIS 接口 (`geocoder.handler`)
 

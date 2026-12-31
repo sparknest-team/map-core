@@ -15,7 +15,7 @@ export const multiVendorDemo: DemoDefinition = {
   subtitle: '同一页面并排运行两套不同厂商 MapContext，直接共享 ILngLat 同步视野并展示隔离状态机',
   tags: ['多厂商并存', '跨 Context ILngLat', 'getAllSdkStates', '跨端防护'],
   async mount(env) {
-    const candidates: VendorId[] = ['amap', 'qqmap', 'google', 'bmapgl']
+    const candidates: VendorId[] = ['amap', 'qqmap', 'qqmapgl', 'google', 'bmapgl']
     let secondaryVendor: VendorId =
       candidates.find((v) => v !== env.vendor && Boolean(env.getVendorKey(v).key)) ??
       (env.vendor === 'amap' ? 'qqmap' : 'amap')

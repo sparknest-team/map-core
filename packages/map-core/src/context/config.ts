@@ -28,7 +28,14 @@ export interface MapCoreConfig<V extends VendorId = VendorId> {
   sdkUrl?: string
   /** 高德安全密钥（2021-12 之后申请的高德 apiKey 必须配置） */
   securityJsCode?: string
-  /** 高德插件列表，默认 ['Geocoder', 'AutoComplete', 'PlaceSearch', 'ToolBar'] */
+  /**
+   * 附加扩展插件 / `libraries` 列表（与各厂商默认内置基础能力自动并集去重，不会覆盖内置逆地理与搜索）：
+   * - `amap`：默认内置 `['Geocoder', 'AutoComplete', 'PlaceSearch', 'ToolBar']`，额外传入项追加至 `&plugin=`（已加载后支持运行时 `AMap.plugin` 增量补载）；
+   * - `qqmap`：默认内置 `['place', 'geometry']`，额外传入项追加至 `&libraries=`；
+   * - `qqmapgl`：默认内置 `['service', 'geometry']`，额外传入项追加至 `&libraries=`（注意：使用 `qqmapgl` 内置客户端检索/逆地理 `TMap.service` 时，需在腾讯位置服务控制台为该 Key 勾选开启「WebServiceAPI（域名白名单）」，或通过外部 `search` / `geocoder` 函数接管；2D `qqmap` 无此限制）；
+   * - `google`：默认内置 `['places', 'geometry']`，额外传入项追加至 `libraries=`；
+   * - `bmapgl`：主包已全内置，忽略此项。
+   */
   plugins?: string[]
   /** Google Maps SDK 语言（如 'zh-CN' / 'en-US'；不传则跟随浏览器语言） */
   language?: string

@@ -27,7 +27,14 @@ export type { MapCoreConfig, MapLoaderOptions } from './context/config'
 // loader（高级用法：脱离 context 单独加载 SDK）
 export { loadVendorSdk } from './loader/load-vendor-sdk'
 export type { LoadVendorSdkOptions } from './loader/load-vendor-sdk'
-export { DEFAULT_AMAP_PLUGINS, VENDOR_META } from './loader/vendors'
+export {
+  DEFAULT_AMAP_PLUGINS,
+  DEFAULT_QQMAP_LIBRARIES,
+  DEFAULT_QQMAPGL_LIBRARIES,
+  DEFAULT_GOOGLE_LIBRARIES,
+  resolveVendorPlugins,
+  VENDOR_META,
+} from './loader/vendors'
 export type { VendorMeta, VendorUrlOptions } from './loader/vendors'
 // SDK 状态机（支持按 vendor 查询/订阅）
 export { getSdkState, getAllSdkStates, onSdkStatusChange, resetSdkState } from './loader/sdk-state'
@@ -102,4 +109,4 @@ export type { VendorId } from './types'
 declare const __MAP_CORE_VERSION__: string | undefined
 
 export const VERSION: string =
-  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.0.1'
+  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.1.0'

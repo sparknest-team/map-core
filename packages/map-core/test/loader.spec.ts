@@ -13,6 +13,7 @@ describe('loadVendorSdk', () => {
   })
   afterEach(() => {
     delete g().qq
+    delete g().TMap
     delete g().AMap
     vi.useRealTimers()
   })
@@ -140,6 +141,50 @@ describe('loadVendorSdk', () => {
 
       await loadVendorSdk('qqmap', 'QQ-DIFFERENT-KEY')
       expect(warnSpy).toHaveBeenCalledTimes(1)
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('merges custom plugins additively across amap, qqmap, qqmapgl, and google without dropping built-in defaults, and incrementally loads extra amap plugins', async () => {
+    const { VENDOR_META } = await import('../src/loader/vendors')
+
+    const amapUrl = VENDOR_META.amap.buildSdkUrl('K', { plugins: ['MarkerCluster', 'AMap.Geocoder'] })
+    expect(amapUrl).toContain(
+      'plugin=AMap.Geocoder,AMap.AutoComplete,AMap.PlaceSearch,AMap.ToolBar,AMap.MarkerCluster',
+    )
+
+    const qqUrl = VENDOR_META.qqmap.buildSdkUrl('K', { plugins: ['visualization', 'place'] })
+    expect(qqUrl).toContain('libraries=place,geometry,visualization')
+
+    const qqglUrl = VENDOR_META.qqmapgl.buildSdkUrl('K', { plugins: ['visualization'] })
+    expect(qqglUrl).toContain('https://map.qq.com/api/gljs?v=1.exp')
+    expect(qqglUrl).toContain('libraries=service,geometry,visualization')
+
+    const googleUrl = VENDOR_META.google.buildSdkUrl('K', { plugins: ['drawing', 'marker'] })
+    expect(decodeURIComponent(googleUrl)).toContain('libraries=places,geometry,drawing,marker')
+
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const pluginCalls: any[] = []
+    g().AMap = {
+      Map: class {},
+      Geocoder: class {},
+      AutoComplete: class {},
+      PlaceSearch: class {},
+      ToolBar: class {},
+      plugin: (names: string[] | string, cb?: () => void) => {
+        pluginCalls.push(names)
+        g().AMap.MarkerCluster = class {}
+        cb?.()
+      },
+    }
+    try {
+      await loadVendorSdk('amap', 'AMAP-K')
+      expect(pluginCalls).toHaveLength(0)
+
+      await loadVendorSdk('amap', 'AMAP-K', { plugins: ['MarkerCluster'] })
+      expect(warnSpy).not.toHaveBeenCalled()
+      expect(pluginCalls).toEqual([['AMap.MarkerCluster']])
     } finally {
       warnSpy.mockRestore()
     }

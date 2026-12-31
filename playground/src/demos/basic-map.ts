@@ -25,15 +25,7 @@ export const basicMapDemo: DemoDefinition = {
       env.vendor === 'google' ? [139.745433, 35.658581] : [116.397428, 39.90923]
     const initCenter = new LngLat(defaultCoord[0], defaultCoord[1])
 
-    const map = new Map({
-      container: env.stageEl,
-      center: initCenter,
-      zoom: 14,
-      zoomEnable: true,
-      dragEnable: true,
-    })
-    const marker = new Marker({ map, position: initCenter })
-
+    // 先渲染顶部控制栏使舞台容器高度定型，再实例化 WebGL / 2D 地图，避免初始化视口尺寸偏差
     env.controlsEl.innerHTML = `
       <div class="ctrl-group">
         <div class="ctrl-desc">
@@ -47,6 +39,15 @@ export const basicMapDemo: DemoDefinition = {
         </div>
       </div>
     `
+
+    const map = new Map({
+      container: env.stageEl,
+      center: initCenter,
+      zoom: 14,
+      zoomEnable: true,
+      dragEnable: true,
+    })
+    const marker = new Marker({ map, position: initCenter })
 
     const bridge = createEventBridge(map)
     bridge.subscribe<MapClickEvent>('click', (e) => {

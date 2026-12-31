@@ -9,6 +9,7 @@ declare global {
   interface Window {
     AMap?: any
     qq?: any
+    TMap?: any
     google?: any
     BMapGL?: any
     BMapLib?: any

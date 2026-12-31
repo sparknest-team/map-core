@@ -3,12 +3,14 @@ import type { ILngLat } from '../interface/ILngLat'
 import type { VendorId } from '../../types'
 import AmapLngLat from '../amap/LngLat'
 import QqmapLngLat from '../qqmap/LngLat'
+import QqmapglLngLat from '../qqmapgl/LngLat'
 import GoogleLngLat from '../google/LngLat'
 import BmapglLngLat from '../bmapgl/LngLat'
 
 const LNGLAT_CTORS: Record<VendorId, new (lng: number, lat: number) => ILngLat> = {
   amap: AmapLngLat,
   qqmap: QqmapLngLat,
+  qqmapgl: QqmapglLngLat,
   google: GoogleLngLat,
   bmapgl: BmapglLngLat,
 }

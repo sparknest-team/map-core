@@ -15,6 +15,7 @@ const STORAGE_KEY = 'sparknest:map-core-site-v2'
 const ENV_KEYS: Record<VendorId, string> = {
   amap: (import.meta.env.VITE_MAP_AMAP_KEY ?? '').trim(),
   qqmap: (import.meta.env.VITE_MAP_QQMAP_KEY ?? '').trim(),
+  qqmapgl: (import.meta.env.VITE_MAP_QQMAPGL_KEY ?? import.meta.env.VITE_MAP_QQMAP_KEY ?? '').trim(),
   google: (import.meta.env.VITE_MAP_GOOGLE_KEY ?? '').trim(),
   bmapgl: (import.meta.env.VITE_MAP_BMAPGL_KEY ?? '').trim(),
 }
@@ -54,7 +55,9 @@ const sidebarEl = document.getElementById('sidebar-nav')!
 const outletEl = document.getElementById('main-outlet')!
 
 function getEffectiveVendorKey(v: VendorId): { key: string; fromEnv: boolean; securityJsCode?: string } {
-  const localKey = (prefs.keys?.[v] ?? '').trim()
+  const localKey =
+    (prefs.keys?.[v] ?? '').trim() ||
+    (v === 'qqmapgl' ? (prefs.keys?.qqmap ?? '').trim() : '')
   const key = localKey || ENV_KEYS[v] || ''
   const fromEnv = !localKey && Boolean(ENV_KEYS[v])
   const sec = (prefs.amapSec ?? '').trim() || ENV_AMAP_SEC || undefined
@@ -86,10 +89,11 @@ function updateStatusBadge(): void {
 onSdkStatusChange(() => updateStatusBadge())
 
 function syncKeyDrawerUI(): void {
-  const vendors: VendorId[] = ['amap', 'qqmap', 'google', 'bmapgl']
+  const vendors: VendorId[] = ['amap', 'qqmap', 'qqmapgl', 'google', 'bmapgl']
   for (const v of vendors) {
-    const inp = document.getElementById(`inp-key-${v}`) as HTMLInputElement
-    const lbl = document.getElementById(`lbl-${v}`)!
+    const inp = document.getElementById(`inp-key-${v}`) as HTMLInputElement | null
+    const lbl = document.getElementById(`lbl-${v}`)
+    if (!inp || !lbl) continue
     inp.value = prefs.keys?.[v] ?? ''
     if (ENV_KEYS[v]) {
       inp.placeholder = `已读 .env.local (${ENV_KEYS[v].slice(0, 4)}****) — 输入可覆盖`
@@ -339,10 +343,11 @@ document.getElementById('toggle-keys-btn')!.addEventListener('click', () => {
 })
 
 document.getElementById('save-keys-btn')!.addEventListener('click', () => {
-  const vendors: VendorId[] = ['amap', 'qqmap', 'google', 'bmapgl']
+  const vendors: VendorId[] = ['amap', 'qqmap', 'qqmapgl', 'google', 'bmapgl']
   const nextKeys: Partial<Record<VendorId, string>> = {}
   for (const v of vendors) {
-    const val = (document.getElementById(`inp-key-${v}`) as HTMLInputElement).value.trim()
+    const el = document.getElementById(`inp-key-${v}`) as HTMLInputElement | null
+    const val = el?.value.trim() ?? ''
     if (val) nextKeys[v] = val
   }
   prefs.keys = nextKeys

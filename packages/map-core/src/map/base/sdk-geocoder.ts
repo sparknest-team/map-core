@@ -157,48 +157,76 @@ function runAmapSdkGeocoder(nativeLng: number, nativeLat: number): Promise<RawGe
   })
 }
 
-function runQqmapSdkGeocoder(nativeLng: number, nativeLat: number): Promise<RawGeocoderPayload> {
-  // 若宿主已自行挂载腾讯 GL service 库（TMap.service.Geocoder），优先读取其官方实时 ad_info.adcode
-  const tmap = (globalThis as Record<string, any>).TMap
-  if (tmap?.service?.Geocoder && tmap?.LatLng) {
-    const svc = new tmap.service.Geocoder()
-    if (typeof svc.getAddress === 'function') {
-      return Promise.resolve(
-        svc.getAddress({ location: new tmap.LatLng(nativeLat, nativeLng) }),
-      ).then((res: any) => {
-        const detail = res?.result
-        if (!detail) {
-          throw new MapError('[map-core] TMap.service.Geocoder returned empty result')
-        }
-        const adInfo = detail.ad_info ?? {}
-        const comp = detail.address_component ?? {}
-        const province = cleanStr(adInfo.province ?? comp.province)
-        const district = cleanStr(adInfo.district ?? comp.district)
-        const address = cleanStr(detail.address)
-        const adcode = cleanStr(adInfo.adcode)
-        const city = resolveChineseCity(province, adInfo.city ?? comp.city, district, adcode)
-        const streetFull = `${cleanStr(comp.street)}${cleanStr(comp.street_number)}`
-        const name =
-          cleanStr(detail.formatted_addresses?.recommend) ||
-          cleanStr(detail.pois?.[0]?.title) ||
-          streetFull ||
-          address
-        const country = cleanStr(adInfo.nation ?? comp.nation) || (province || adcode ? '中国' : '')
-        const countryCode = country === '中国' ? 'CN' : undefined
-        return {
-          address,
-          name,
-          adcode,
-          country,
-          countryCode,
-          province,
-          city,
-          _district: district,
-        }
-      })
+function parseTmapGeocoderDetail(res: any): RawGeocoderPayload {
+  if (typeof res?.status === 'number' && res.status !== 0) {
+    const msg = typeof res?.message === 'string' && res.message ? res.message : 'TMap.service.Geocoder error'
+    if (res.status === 110 || res.status === 120 || res.status === 121 || /WebService|未被授权|key/i.test(msg)) {
+      throw new MapError(
+        `[map-core] qqmapgl TMap.service.Geocoder error (status=${res.status}: ${msg}). Enable "WebServiceAPI (域名白名单)" for this Key in Tencent LBS Console, or provide a custom geocoder handler.`,
+      )
     }
+    throw new MapError(`[map-core] qqmapgl geocoder failed (status=${res.status}: ${msg})`)
   }
+  const detail = res?.result
+  if (!detail) {
+    throw new MapError('[map-core] TMap.service.Geocoder returned empty result')
+  }
+  const adInfo = detail.ad_info ?? {}
+  const comp = detail.address_component ?? {}
+  const province = cleanStr(adInfo.province ?? comp.province)
+  const district = cleanStr(adInfo.district ?? comp.district)
+  const address = cleanStr(detail.address)
+  const adcode = cleanStr(adInfo.adcode)
+  const city = resolveChineseCity(province, adInfo.city ?? comp.city, district, adcode)
+  const streetFull = `${cleanStr(comp.street)}${cleanStr(comp.street_number)}`
+  const name =
+    cleanStr(detail.formatted_addresses?.recommend) ||
+    cleanStr(detail.pois?.[0]?.title) ||
+    streetFull ||
+    address
+  const country = cleanStr(adInfo.nation ?? comp.nation) || (province || adcode ? '中国' : '')
+  const countryCode = country === '中国' ? 'CN' : undefined
+  return {
+    address,
+    name,
+    adcode,
+    country,
+    countryCode,
+    province,
+    city,
+    _district: district,
+  }
+}
 
+function runQqmapglSdkGeocoder(nativeLng: number, nativeLat: number): Promise<RawGeocoderPayload> {
+  const ns = getVendorNamespace('qqmapgl')
+  const GeocoderCtor = ns.service?.Geocoder
+  const LatLngCtor = ns.LatLng
+  if (!GeocoderCtor || !LatLngCtor) {
+    return Promise.reject(
+      new MapError(
+        '[map-core] qqmapgl TMap.service.Geocoder is unavailable; ensure "service" library is loaded',
+      ),
+    )
+  }
+  const svc = new GeocoderCtor()
+  return Promise.resolve(
+    svc.getAddress({ location: new LatLngCtor(nativeLat, nativeLng) }),
+  ).then(
+    (res: any) => parseTmapGeocoderDetail(res),
+    (rawErr: any) => {
+      if (rawErr instanceof MapError) throw rawErr
+      if (rawErr && typeof rawErr === 'object' && 'status' in rawErr) {
+        return parseTmapGeocoderDetail(rawErr)
+      }
+      throw new MapError(
+        `[map-core] qqmapgl geocoder failed${rawErr ? `: ${rawErr?.message ?? String(rawErr)}` : ''}`,
+      )
+    },
+  )
+}
+
+function runQqmapV2Geocoder(nativeLng: number, nativeLat: number): Promise<RawGeocoderPayload> {
   const ns = getVendorNamespace('qqmap')
   if (!ns.Geocoder) {
     return Promise.reject(new MapError('[map-core] qqmap Geocoder is unavailable on qq.maps'))
@@ -243,6 +271,24 @@ function runQqmapSdkGeocoder(nativeLng: number, nativeLat: number): Promise<RawG
     })
     geocoder.getAddress(new ns.LatLng(nativeLat, nativeLng))
   })
+}
+
+function runQqmapSdkGeocoder(nativeLng: number, nativeLat: number): Promise<RawGeocoderPayload> {
+  // 若同页已挂载腾讯 GL service 库（TMap.service.Geocoder），乐观尝试读取其官方实时 ad_info.adcode；
+  // 若该 Key 未勾选 WebServiceAPI 域名白名单导致 TMap.service 失败，自动无感降级回 2D qq.maps.Geocoder，绝不污染 2D 模式。
+  const tmap = (globalThis as Record<string, any>).TMap
+  if (tmap?.service?.Geocoder && tmap?.LatLng) {
+    const svc = new tmap.service.Geocoder()
+    if (typeof svc.getAddress === 'function') {
+      return Promise.resolve(
+        svc.getAddress({ location: new tmap.LatLng(nativeLat, nativeLng) }),
+      )
+        .then((res: any) => parseTmapGeocoderDetail(res))
+        .catch(() => runQqmapV2Geocoder(nativeLng, nativeLat))
+    }
+  }
+
+  return runQqmapV2Geocoder(nativeLng, nativeLat)
 }
 
 function runGoogleSdkGeocoder(nativeLng: number, nativeLat: number): Promise<RawGeocoderPayload> {
@@ -422,9 +468,11 @@ export async function runSdkGeocoder(
       ? runAmapSdkGeocoder(nativeLng, nativeLat)
       : vendor === 'qqmap'
         ? runQqmapSdkGeocoder(nativeLng, nativeLat)
-        : vendor === 'google'
-          ? runGoogleSdkGeocoder(nativeLng, nativeLat)
-          : runBmapglSdkGeocoder(nativeLng, nativeLat)
+        : vendor === 'qqmapgl'
+          ? runQqmapglSdkGeocoder(nativeLng, nativeLat)
+          : vendor === 'google'
+            ? runGoogleSdkGeocoder(nativeLng, nativeLat)
+            : runBmapglSdkGeocoder(nativeLng, nativeLat)
 
   const partial = await withAbort(rawPromise, options?.signal)
   return resolveMissingAdcodeIfConfigured(partial, lng, lat, vendor, options?.adcodeResolver)
