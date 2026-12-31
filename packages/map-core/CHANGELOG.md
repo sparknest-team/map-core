@@ -1,5 +1,11 @@
 # @sparknest/map-core
 
+## 1.2.1
+
+### Patch Changes
+
+- Lock map center coordinates during zoom control `+` / `−` actions and `setZoom` calls (`qqmapgl` & `amap`), and isolate full pointer/mouse/touch event propagation on control surfaces so hovering or clicking controls never shifts the map focal point.
+
 ## 1.2.0
 
 ### Minor Changes

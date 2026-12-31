@@ -287,4 +287,81 @@ describe('Unified MapControlsManager & Native Vendor Control Suppression', () =>
 
     map.destroy()
   })
+
+  it('locks map center during zoom control clicks and blocks pointer/mouse/touch events from bubbling to map canvas', () => {
+    let currentZoom = 15
+    let currentCenter = { lat: 39.90923, lng: 116.397428, getLat() { return this.lat }, getLng() { return this.lng } }
+
+    setVendorNamespace('qqmapgl', {
+      LatLng: class {
+        constructor(public lat: number, public lng: number) {}
+        getLat() { return this.lat }
+        getLng() { return this.lng }
+      },
+      Map: class {
+        on() {}
+        off() {}
+        getZoom() { return currentZoom }
+        setZoom(z: number) {
+          currentZoom = z
+          // Simulate vendor drift around cursor focal point when setZoom runs
+          currentCenter = {
+            lat: 39.905,
+            lng: 116.402,
+            getLat() { return this.lat },
+            getLng() { return this.lng },
+          }
+        }
+        getCenter() { return currentCenter }
+        setCenter(c: any) {
+          currentCenter = {
+            lat: c.getLat(),
+            lng: c.getLng(),
+            getLat() { return this.lat },
+            getLng() { return this.lng },
+          }
+        }
+        destroy() {}
+      },
+    })
+
+    const container = document.createElement('div')
+    const leakedEvents: string[] = []
+    for (const evName of [
+      'click',
+      'dblclick',
+      'mousedown',
+      'mouseup',
+      'mousemove',
+      'pointerdown',
+      'pointerup',
+      'pointermove',
+      'touchstart',
+      'touchend',
+      'touchmove',
+      'wheel',
+      'contextmenu',
+    ]) {
+      container.addEventListener(evName, () => leakedEvents.push(evName))
+    }
+
+    const map = new QqmapglMap({
+      container,
+      zoom: 15,
+      center: new QqmapglLngLat(116.397428, 39.90923),
+    })
+
+    const zoomInBtn = container.querySelector('.sparknest-map-control-zoom-in') as HTMLButtonElement
+    for (const evName of ['pointermove', 'mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'contextmenu']) {
+      zoomInBtn.dispatchEvent(new Event(evName, { bubbles: true }))
+    }
+    expect(leakedEvents).toHaveLength(0)
+
+    zoomInBtn.click()
+    expect(currentZoom).toBe(16)
+    expect(map.getCenter().getLng()).toBeCloseTo(116.397428, 6)
+    expect(map.getCenter().getLat()).toBeCloseTo(39.90923, 6)
+
+    map.destroy()
+  })
 })

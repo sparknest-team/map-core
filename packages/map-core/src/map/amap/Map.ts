@@ -202,7 +202,12 @@ export default class Map extends Basic implements IMap {
 
   public setZoom(level: number): void {
     this.fallbackZoom = level
-    this.self.setZoom(level)
+    const curCenter = this.self.getCenter?.()
+    if (curCenter && typeof this.self.setZoomAndCenter === 'function') {
+      this.self.setZoomAndCenter(level, curCenter, true)
+    } else {
+      this.self.setZoom(level)
+    }
   }
 
   public setCenter(lngLat: ILngLat): void {
