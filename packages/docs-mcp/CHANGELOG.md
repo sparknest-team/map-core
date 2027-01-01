@@ -1,5 +1,12 @@
 # @sparknest/map-core-mcp
 
+## 1.3.1
+
+### Patch Changes
+
+- Updated dependencies [[`2092902`](https://github.com/sparknest-team/map-core/commit/2092902e44987b27d04e094b86ffd6a9dccc6bfa)]:
+  - @sparknest/map-core@1.3.1
+
 ## 1.3.0
 
 ### Minor Changes
