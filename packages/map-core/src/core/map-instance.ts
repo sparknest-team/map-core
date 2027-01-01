@@ -1,6 +1,7 @@
 import type { AdcodeResolver } from './adcode-resolver'
 import { CoordCodec } from './coord-codec'
-import { createAbortError, MapError, type MapErrorCode } from './errors'
+import { MapError, toMapError } from './errors'
+import { runLocate } from './locator'
 import {
   TypedEventEmitter,
   type EventListenerOptions,
@@ -16,7 +17,6 @@ import {
 import {
   normalizeLngLat,
   normalizePoint,
-  transformTuple,
   type Bounds,
   type BoundsInput,
   type CoordinateSystem,
@@ -41,7 +41,6 @@ import type {
   LocateOptions,
   LocateResult,
   Locator,
-  LocatorRawPosition,
   MapEventMap,
   MapEventName,
   MapInstance,
@@ -71,7 +70,6 @@ import type {
   ServiceDriver,
 } from '../driver/types'
 
-const DEFAULT_LOCATE_TIMEOUT_MS = 10_000
 const PROGRAMMATIC_GRACE_MS = 180
 const CONTAINER_CLASS = 'sparknest-map-container'
 const FULLSCREEN_CLASS = 'sparknest-map-container--fullscreen'
@@ -110,66 +108,6 @@ export interface CreateMapOptions {
   plugins?: readonly MapPlugin[]
   /** 取消 SDK 加载的 AbortSignal */
   signal?: AbortSignal
-}
-
-function defaultBrowserLocator(options: LocateOptions): Promise<LocatorRawPosition> {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    return Promise.reject(
-      new MapError('LOCATE_UNSUPPORTED', 'Geolocation API is not available in this environment'),
-    )
-  }
-  return new Promise<LocatorRawPosition>((resolve, reject) => {
-    let settled = false
-    const signal = options.signal
-    const finish = (fn: () => void) => {
-      if (settled) return
-      settled = true
-      if (signal) signal.removeEventListener('abort', onAbort)
-      fn()
-    }
-    const onAbort = () => {
-      finish(() => reject(new MapError('ABORTED', 'Geolocation request was aborted')))
-    }
-    if (signal?.aborted) {
-      onAbort()
-      return
-    }
-    if (signal) {
-      signal.addEventListener('abort', onAbort, { once: true })
-    }
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        finish(() =>
-          resolve({
-            lng: pos.coords.longitude,
-            lat: pos.coords.latitude,
-            accuracy: typeof pos.coords.accuracy === 'number' ? pos.coords.accuracy : undefined,
-            coordinateType: 'wgs84',
-          }),
-        )
-      },
-      (geoErr) => {
-        const codeMap: Record<number, MapErrorCode> = {
-          1: 'LOCATE_PERMISSION_DENIED',
-          2: 'LOCATE_UNAVAILABLE',
-          3: 'LOCATE_TIMEOUT',
-        }
-        const code = codeMap[geoErr.code] ?? 'UNKNOWN'
-        finish(() =>
-          reject(
-            new MapError(code, geoErr.message || 'Failed to determine current position', {
-              cause: geoErr,
-            }),
-          ),
-        )
-      },
-      {
-        enableHighAccuracy: options.enableHighAccuracy ?? true,
-        timeout: options.timeoutMs ?? DEFAULT_LOCATE_TIMEOUT_MS,
-        maximumAge: options.maximumAge ?? 30_000,
-      },
-    )
-  })
 }
 
 function toClickEvent(
@@ -464,42 +402,29 @@ export function createMapInstance(
 
     async locate(locateOpts: LocateOptions = {}): Promise<LocateResult> {
       assertAlive()
-      const signal = locateOpts.signal
-      if (signal?.aborted) {
-        throw createAbortError('Locate request was aborted', provider.vendor)
-      }
       const seq = ++locateSeq
-      const locatorFn = options.locator ?? defaultBrowserLocator
       try {
-        const raw = await locatorFn(locateOpts)
+        const result = await runLocate({
+          locator: options.locator,
+          targetCrs: codec.externalCrs,
+          vendor: provider.vendor,
+          options: locateOpts,
+        })
         if (destroyed || seq !== locateSeq) {
           throw new MapError('ABORTED', 'Locate request was superseded or map destroyed', {
             vendor: provider.vendor,
           })
         }
-        const sourceCrs = raw.coordinateType ?? 'wgs84'
-        const [lng, lat] =
-          sourceCrs === codec.externalCrs
-            ? [raw.lng, raw.lat]
-            : transformTuple(raw.lng, raw.lat, sourceCrs, codec.externalCrs)
-        const result: LocateResult = {
-          location: { lng, lat },
-          lng,
-          lat,
-          coordinateType: codec.externalCrs,
-          accuracy: raw.accuracy,
-        }
         mapInstance.setCamera({ center: result.location, animate: false })
         emitter.emit('locate', result)
         return result
       } catch (err) {
-        const mapErr =
-          err instanceof MapError
-            ? err
-            : new MapError('UNKNOWN', err instanceof Error ? err.message : String(err), {
-                vendor: provider.vendor,
-                cause: err,
-              })
+        const mapErr = toMapError(
+          err,
+          'UNKNOWN',
+          err instanceof Error ? err.message : String(err),
+          { vendor: provider.vendor },
+        )
         if (!destroyed && seq === locateSeq && mapErr.code !== 'ABORTED') {
           emitter.emit('locateError', mapErr)
         }

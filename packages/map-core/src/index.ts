@@ -17,6 +17,12 @@
 export { createMap, createMapServices } from './core/create-map'
 export type { CreateMapOptions, CreateMapServicesOptions } from './core/create-map'
 
+// 无底图独立工具（与 MapInstance 100% 同源）
+export { locatePosition } from './core/locator'
+export type { StandaloneLocateOptions } from './core/locator'
+export { reverseGeocode } from './core/geocoder-pipeline'
+export type { StandaloneReverseGeocodeOptions } from './core/geocoder-pipeline'
+
 // 统一纯 JS 球面插值轨迹动画器
 export { animateMarker } from './core/animation'
 export type {
@@ -183,4 +189,4 @@ export type { VendorScriptDescriptor } from './loader/script-loader'
 declare const __MAP_CORE_VERSION__: string | undefined
 
 export const VERSION: string =
-  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.3.0'
+  typeof __MAP_CORE_VERSION__ !== 'undefined' ? __MAP_CORE_VERSION__ : '1.3.1'

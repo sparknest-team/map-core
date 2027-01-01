@@ -9,10 +9,16 @@
  * 返回的 `location` 始终保持调用方传入的外部坐标值（零厂商偏移误差）。
  */
 import type { AdcodeResolver } from './adcode-resolver'
-import type { CoordCodec } from './coord-codec'
+import { CoordCodec } from './coord-codec'
 import { createAbortError, MapError, toMapError } from './errors'
-import type { LngLat } from './geo'
-import type { GeocodeResult, GeocoderConfig, GeocoderObjectConfig } from './types'
+import { normalizeLngLat, type LngLat, type LngLatInput } from './geo'
+import type {
+  GeocodeResult,
+  GeocoderConfig,
+  GeocoderHandler,
+  GeocoderObjectConfig,
+  VendorId,
+} from './types'
 import type { RawGeocodeResult, ServiceDriver } from '../driver/types'
 
 const DIRECT_MUNICIPALITY_PREFIXES = ['11', '12', '31', '50']
@@ -201,4 +207,38 @@ export async function executeReverseGeocode(params: {
       vendor,
     })
   }
+}
+
+export interface StandaloneReverseGeocodeOptions {
+  /** 自定义逆地理解析函数（例如企业服务端 GIS 网关） */
+  handler: GeocoderHandler
+  /** 目标厂商标识（用于错误上下文与 adcodeResolver 传入参数，默认 `'amap'`） */
+  vendor?: VendorId
+  /** 实例级 6 位 adcode 解析补齐器（大中华区且缺失 adcode 时触发） */
+  adcodeResolver?: AdcodeResolver
+  /** 取消请求的 AbortSignal */
+  signal?: AbortSignal
+}
+
+export async function reverseGeocode(
+  position: LngLatInput,
+  options: StandaloneReverseGeocodeOptions,
+): Promise<GeocodeResult> {
+  if (!options || typeof options.handler !== 'function') {
+    throw new MapError('CONFIG_INVALID', 'reverseGeocode() requires a valid handler function')
+  }
+  const vendor = options.vendor ?? 'amap'
+  const externalPos = normalizeLngLat(position)
+  const codec = new CoordCodec('gcj02', 'gcj02', vendor)
+  return executeReverseGeocode({
+    externalPos,
+    vendor,
+    codec,
+    config: {
+      handler: options.handler,
+      sdk: false,
+      adcodeResolver: options.adcodeResolver,
+    },
+    signal: options.signal,
+  })
 }
