@@ -1,5 +1,11 @@
 # @sparknest/map-core
 
+## 1.3.1
+
+### Patch Changes
+
+- [#14](https://github.com/sparknest-team/map-core/pull/14) [`2092902`](https://github.com/sparknest-team/map-core/commit/2092902e44987b27d04e094b86ffd6a9dccc6bfa) Thanks [@sparknest-team](https://github.com/sparknest-team)! - Export standalone `locatePosition` and `reverseGeocode` helpers so headless forms and UI wrappers reuse the exact same geolocation CRS conversion and Greater China `adcodeResolver` pipeline without duplicating logic.
+
 ## 1.3.0
 
 ### Major Architecture Refactor (Breaking Changes within 1.x — see MCP docs)
